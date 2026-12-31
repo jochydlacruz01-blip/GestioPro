@@ -75,6 +75,31 @@ class ProductionCostCalculationTest {
         }
     }
     @Test
+    fun productionProfitEstimateRequiresMatchingVerifiedCurrencies() {
+        assertTrue(productionProfitCurrenciesMatch("DOP", "DOP"))
+        assertTrue(productionProfitCurrenciesMatch("usd", "USD"))
+        assertTrue(!productionProfitCurrenciesMatch("DOP", "USD"))
+        assertTrue(!productionProfitCurrenciesMatch(null, "USD"))
+        assertTrue(!productionProfitCurrenciesMatch("DOP", null))
+    }
+
+    @Test
+    fun productionMoneyFormattingKeepsTheVerifiedIsoCurrency() {
+        val formatted = formatProductionMoney(12_345L, "USD")
+
+        assertTrue(formatted.contains("123.45") || formatted.contains("123,45"))
+        assertTrue(formatted.endsWith("(USD)"))
+    }
+
+    @Test
+    fun productionMoneyFormattingDoesNotGuessAnUnknownCurrency() {
+        val formatted = formatProductionMoney(12_345L, null)
+
+        assertTrue(formatted.startsWith("Moneda no identificada"))
+        assertTrue(formatted.contains("123.45") || formatted.contains("123,45"))
+    }
+
+    @Test
     fun productionUnitCostIsCalculatedSeparatelyFromSalePrice() {
         assertEquals(250L, calculateProductionUnitCostCents(totalCostCents = 1_000L, quantityMilliUnits = 4_000L))
         assertEquals(1_000L, calculateProductionSalePriceCents(unitCostCents = 1_000L, marginBasisPoints = 0L))

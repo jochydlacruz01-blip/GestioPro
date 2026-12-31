@@ -17,6 +17,22 @@ import java.io.OutputStream
  * Writes the same paginated PDF used by the Reports screen.
  * The page provider keeps database reads bounded and lets instrumentation verify the real PDF.
  */
+internal fun formatReportTransactionAmount(cents: Long, currencyCode: String?): String {
+    val value = java.text.NumberFormat.getNumberInstance(java.util.Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(java.math.BigDecimal.valueOf(cents, 2))
+    val symbol = when (currencyCode?.uppercase()) {
+        "USD" -> "US$"
+        "DOP" -> "RD$"
+        null -> "Moneda no identificada"
+        else -> runCatching {
+            java.util.Currency.getInstance(currencyCode).getSymbol(java.util.Locale.getDefault())
+        }.getOrDefault("Moneda no identificada")
+    }
+    return "$symbol $value"
+}
+
 internal suspend fun writePeriodReportPdf(
     outputStream: OutputStream,
     selectedStartDate: String,
@@ -119,10 +135,11 @@ internal suspend fun writePeriodReportPdf(
                 ensureDetailSpace(30f)
                 drawWrappedText("${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId}")
                 rowY += 2f
-                drawWrappedText("${operation.counterparty} · ${currencyDetails(operation.details, currencyCode)}")
+                val operationCurrency = operation.currencyCode
+                drawWrappedText("${operation.counterparty} · ${operationCurrency ?: "Moneda no identificada"} · ${currencyDetails(operation.details, operationCurrency)}")
                 rowY += 3f
                 drawWrappedText(
-                    "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}"
+                    "Importe ${formatReportTransactionAmount(operation.amountCents, operationCurrency)} · Caja ${formatReportTransactionAmount(operation.cashImpactCents, operationCurrency)} · Saldo/ajuste ${formatReportTransactionAmount(operation.balanceImpactCents, operationCurrency)} · ${operation.status}"
                 )
                 rowY += 14f
             }

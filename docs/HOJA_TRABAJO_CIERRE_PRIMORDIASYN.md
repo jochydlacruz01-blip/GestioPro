@@ -1,19 +1,32 @@
 # Hoja maestra de trabajo — cierre de PrimordiaSyn
 
-**Rama obligatoria:** `playstore-production`  
+**Rama de publicación:** `playstore-production` (protegida; no modificar durante esta auditoría).  
+**Rama de trabajo actual:** `fix/cash-bank-transfer-reversal-ui`, PR #37 → `integration/primordiasyn-release-candidate-2026-12-24`.  
 **Repositorio:** `jochydlacruz01-blip/GestioPro`  
-**Regla:** esta hoja es el registro único de pendientes, correcciones, pruebas y evidencias. Actualizarla en cada lote de trabajo. No marcar como terminado sin evidencia reproducible.
+**Regla:** esta hoja es el registro de pendientes, correcciones, pruebas y evidencias. No marcar como terminado sin evidencia reproducible.
 
-## Estado de referencia
+## Estado operativo de PR #37 — 2026-12-30
 
-- Último commit de código revisado y probado: `40e6dde163dc806401df0d7da0833b80302227b2` (`playstore-production`).
-- CI #971 (run `48687440755`): **APROBADO global**; detalle y límites de la evidencia al final de esta hoja.
-- CI #969 (run `48684382676`, commit `69450a9`): **APROBADO** — unit tests, compilación instrumentada, Room schema, Lint, APK Debug, AAB unsigned, alineación 16 KB y pruebas instrumentadas Android 16 + Android 15 16 KB.
-- CI #887 (run `48507337240`, commit `8b46be5a`): **APROBADO** — build, pruebas unitarias, instrumentadas Android 15, Lint y APK Debug.
-- El job Android 15 `google_apis_ps16k` ejecutó `PageSizeRuntimeInstrumentedTest.applicationProcessRunsWithSixteenKilobyteKernelPages`: **PASSED**; la app midió 16.384 bytes desde su propio proceso.
-- Artefactos CI más reciente: APK Debug (`gestiopro-android-debug`), reportes unitarios y diagnósticos Android 15. El artefacto pertenece al commit indicado; el hash interno del APK aún debe registrarse por separado.
-- No equivale a certificación física completa ni a aprobación de publicación.
-- Restricciones: no cambiar de rama, no tocar `main`, no publicar en Play Store, no borrar datos/respaldos ni sustituir la app de producción sin respaldo verificado y autorización específica.
+- HEAD consultado antes de este lote documental: `d21ed00aa483af864c6ad359d2d601a52dafb927`. PR #37 abierta, Draft, no fusionada y `mergeable=true`; 26 archivos en el diff acumulado.
+- Run Android PR `52869930803` para ese HEAD: `android-build` **SUCCESS** (unit tests, compilación instrumentada, Room schema, Lint, inventario Release, guard Firebase Demo, APK Debug, AAB unsigned, Manifest, Bundletool y alineación 16 KB). En el último corte, los emuladores Android 16 y Android 15/16 KB seguían ejecutándose; no se marca el run completo como verde hasta que ambos terminen.
+- Último CI completo previo: run `52864842420` para el HEAD documental `c57b3e0717361190df2ae783e0b615bd8d2ce21c`, con `android-build`, instrumentadas Android 16 y runtime Android 15/16 KB en **SUCCESS**. El job del grafo de dependencias fue SKIPPED y no se cuenta como ejecutado.
+- Room **v46**, snapshots 44–46. La suite cubre migraciones, backup/restore, ventas/compras/pagos/devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger, transferencias y reversiones; conserva monedas históricas NULL.
+- Reversiones bancarias: el original se conserva; se validan cuentas, moneda, importe, identidad exacta de reintento y relación original/reversión; se impide una segunda reversión. Historial: deduplicación por origen + referencia, colisiones de IDs entre tablas, saldos independientes por cuenta y reversión visible incluso cuando el rango contiene únicamente la reversión.
+- Corrección contable de devoluciones de proveedor validada en runs `52775519284` y `52775643086`; no se hizo backfill ni se modificaron datos históricos.
+- Los históricos sin cuenta/moneda verificable permanecen en flujos separados. No se distribuyen entre cuentas ni se mezclan DOP/USD: es un límite deliberado de integridad, no una tarea para inventar asignaciones.
+- Los cambios complementarios de Producción validan moneda coincidente antes de mostrar ganancia estimada; no convierten ni modifican fórmulas contables.
+- PR #39 sigue independiente, abierta y Draft. Se revisó estáticamente la convivencia; no se copiaron commits ni se integró su código. La visibilidad administrativa de cuentas legacy pertenece a esa PR y no bloquea el cierre autónomo de #37.
+- No hay review threads ni reviews registradas en PR #37 al último chequeo.
+- **Pendiente de ejecución real:** QA física en Xiaomi y tableta Samsung, en copia/datos aislados: historial, reversión, cuentas, saldos y aperturas por moneda. La CI de emuladores no sustituye esta validación.
+- No fusionar PR #37; no modificar `main` ni `playstore-production`; no integrar PR #39; no reconstruir DB ni hacer backfill; no firmar ni publicar AAB.
+
+## Alcance de esta hoja
+
+La matriz P0/P1/P2 y los registros de lotes que siguen pertenecen a la auditoría global histórica del producto. Se conservan como trazabilidad, pero **no son una lista de tareas pendientes para cerrar PR #37**. Para esta PR prevalece exclusivamente el estado operativo anterior y su objetivo de historial/reversión bancaria. Las secciones históricas no se deben reabrir automáticamente sin nueva evidencia y autorización.
+
+## Referencia histórica
+
+Los registros y tablas que siguen documentan lotes anteriores (principalmente del 10–11 de diciembre). Se conservan para trazabilidad, pero sus ramas, versiones Room, SHAs, runs y estados P0/P1 no describen por sí solos la situación actual. Para el estado operativo prevalece la sección vigente anterior.
 
 ## Leyenda
 
@@ -36,7 +49,11 @@
 | DONE-08 | Anulación repetida de compra | Test instrumentado `cancellingAnUnpaidPurchaseRestoresStockAndCostOnlyOnce` aprobado. | CI #889 run `48535211507`; stock/costo y movimiento no se duplican. |
 | DONE-09 | Reintento de ajuste manual de inventario | Test instrumentado `retryingSameManualStockAdjustmentOperationDoesNotApplyInventoryTwice` aprobado. | Operación usa ID persistente y solo genera un movimiento ADJUSTMENT. CI #? run `48548233141`. |
 
-## B. Pendientes de corrección y auditoría
+## B. Matriz histórica de auditoría global (no es gate de cierre de PR #37)
+
+La matriz siguiente conserva pendientes de la auditoría general de PrimordiaSyn de diciembre 10–11. No representa el alcance actual de PR #37 ni invalida las pruebas/commits posteriores documentados en el estado operativo de 2026-12-30. No ejecutar tareas de esa matriz dentro de PR #37 sin revalidar que siguen abiertas y sin autorización específica.
+
+## B.1. Pendientes históricos de corrección y auditoría
 
 | ID | Prioridad | Área | Trabajo requerido | Criterio de cierre |
 |---|---|---|---|---|

@@ -66,7 +66,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-1", sku = "POS-001", name = "Producto POS",
                 costCents = 5_000L, priceCents = 11_000L,
-                stockMilliUnits = 10_000L, updatedAt = createdAt
+                stockMilliUnits = 10_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
 
@@ -76,7 +77,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             subtotalCents = 22_000L, discountCents = 5_000L,
             totalCents = 20_000L, paidCents = 0L, balanceCents = 20_000L,
             status = "open", createdAt = createdAt,
-            dueAt = LocalDate.now().plusDays(30).toString(), deliveryCents = 3_000L
+            dueAt = LocalDate.now().plusDays(30).toString(), deliveryCents = 3_000L,
+            currencyCode = "DOP"
         )
         val line = SaleLineEntity(
             id = "sale-line-1", saleId = sale.id, productId = "product-1",
@@ -134,7 +136,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-idem", sku = "POS-IDEM", name = "Producto idempotente",
                 costCents = 2_000L, priceCents = 5_000L,
-                stockMilliUnits = 5_000L, updatedAt = createdAt
+                stockMilliUnits = 5_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
         val sale = SaleEntity(
@@ -142,7 +145,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             subtotalCents = 10_000L, discountCents = 0L,
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
             status = "open", createdAt = createdAt,
-            dueAt = LocalDate.now().plusDays(30).toString()
+            dueAt = LocalDate.now().plusDays(30).toString(), currencyCode = "DOP"
         )
         val line = SaleLineEntity(
             id = "line-idem-1", saleId = sale.id, productId = "product-idem",
@@ -178,7 +181,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-conflict", sku = "POS-CONFLICT", name = "Producto conflicto",
                 costCents = 1_000L, priceCents = 3_000L,
-                stockMilliUnits = 4_000L, updatedAt = createdAt
+                stockMilliUnits = 4_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
         val sale = SaleEntity(
@@ -187,7 +191,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             totalCents = 3_000L, paidCents = 0L, balanceCents = 3_000L,
             status = "open", createdAt = createdAt,
             dueAt = LocalDate.now().plusDays(30).toString()
-        )
+        , currencyCode = "DOP")
         val line = SaleLineEntity(
             id = "line-conflict-1", saleId = sale.id, productId = "product-conflict",
             description = "Producto conflicto", quantityMilliUnits = 1_000L,
@@ -223,7 +227,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-payment-conflict", sku = "POS-PAYMENT", name = "Producto pago",
                 costCents = 1_000L, priceCents = 5_000L,
-                stockMilliUnits = 3_000L, updatedAt = createdAt
+                stockMilliUnits = 3_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
         val sale = SaleEntity(
@@ -232,7 +237,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             totalCents = 5_000L, paidCents = 0L, balanceCents = 5_000L,
             status = "open", createdAt = createdAt,
             dueAt = LocalDate.now().plusDays(30).toString()
-        )
+        , currencyCode = "DOP")
         val line = SaleLineEntity(
             id = "line-payment-conflict", saleId = sale.id, productId = "product-payment-conflict",
             description = "Producto pago", quantityMilliUnits = 1_000L,

@@ -2,7 +2,7 @@ name: GestiónPro Android
 
 on:
   push:
-    branches: [playstore-production, demo-estable, fix/abono-inicial-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
+    branches: [playstore-production, demo-estable, fix/abono-inicial-ui, fix/cash-bank-transfer-reversal-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
@@ -22,7 +22,8 @@ permissions:
 # Only the newest commit on a branch should consume emulator runners.
 concurrency:
   group: gestiopro-android-${{ github.ref }}-validation-final
-  cancel-in-progress: true
+  # Keep the running validation alive when a newer commit is pushed.
+  cancel-in-progress: false
 
 jobs:
   android-build:
@@ -66,7 +67,7 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/40.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/46.json"
           test -s "$schema"
           grep -q '"bank_accounts"' "$schema"
           grep -q '"bank_account_opening_balances"' "$schema"
@@ -75,7 +76,18 @@ jobs:
           grep -q '"destinationBankAccountId"' "$schema"
           grep -q '"accountNumber"' "$schema"
           grep -q '"accountType"' "$schema"
-          echo "Room schema v40 exported with unified bank-account identity and append-only per-account movements: $schema"
+          grep -q '"reversalOfTransferId"' "$schema"
+          grep -q '"currencyCode"' "$schema"
+          grep -q '"costCurrencyCode"' "$schema"
+          grep -q '"priceCurrencyCode"' "$schema"
+          awk '
+            /"tableName": "period_closings"/ { in_table = 1; remaining = 120 }
+            in_table && /"currencyCode"/ { found = 1 }
+            in_table { remaining-- }
+            in_table && remaining <= 0 { in_table = 0 }
+            END { exit !found }
+          ' "$schema"
+          echo "Room schema v46 exported with currency-specific period closings and cash openings: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -249,6 +261,16 @@ jobs:
             exit 1
           fi
           echo "Bundletool validation passed and AAB requests PAGE_ALIGNMENT_16K."
+      - name: Require generated Room schemas to match the tested commit
+        working-directory: android
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain --untracked-files=all -- app/schemas)" ]; then
+            echo "::error::Room schema export differs from the committed snapshots. Update the schema in a separate reviewed commit, then rerun CI on that HEAD."
+            git status --short -- app/schemas
+            exit 1
+          fi
+          echo "Generated Room schema snapshots match the committed source tree."
       - name: Upload unsigned release AAB for review only
         uses: actions/upload-artifact@v4
         with:
@@ -265,6 +287,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android-instrumented-tests:
+    needs: android-build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -299,6 +322,11 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Download generated Room schema snapshots for migration tests
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -326,6 +354,7 @@ jobs:
           retention-days: 7
 
   android-16kb-runtime-tests:
+    needs: android-build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -360,6 +389,11 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Download generated Room schema snapshots for migration tests
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Execute instrumented tests on Android 15 16 KB emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -377,11 +411,10 @@ jobs:
             set -eu
             adb wait-for-device
             adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
-            adb shell getprop ro.build.version.sdk
-            adb shell getconf PAGE_SIZE
+            page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"; echo "Android 15 emulator kernel page size: $page_size bytes"; test "$page_size" = "16384" || { echo "::error::The dedicated 16 KB emulator returned '$page_size' instead of 16384 bytes."; exit 1; }
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             adb logcat -c || true
-            { set +e; (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
+            if (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); then test_status=0; else test_status=$?; fi; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -395,44 +428,6 @@ jobs:
             android-15-16kb-getprop.txt
           if-no-files-found: warn
           retention-days: 7
-
-  commit-room-schemas:
-    if: >-
-      always() &&
-      needs.android-build.result == 'success' &&
-      needs.android-instrumented-tests.result == 'success' &&
-      needs.android-16kb-runtime-tests.result == 'success' &&
-      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/integration/primordiasyn-release-candidate') &&
-      github.event_name != 'pull_request'
-    needs:
-      - android-build
-      - android-instrumented-tests
-      - android-16kb-runtime-tests
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-      - name: Download generated Room schema snapshots
-        uses: actions/download-artifact@v4
-        with:
-          name: primordiasyn-room-schemas
-          path: android/app/schemas/
-      - name: Commit generated Room schema snapshots
-        run: |
-          set -euo pipefail
-          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/40.json"
-          test -s "$schema"
-          git add android/app/schemas/
-          if git diff --cached --quiet; then
-            echo "Room schema snapshots are already up to date."
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
-          git push origin "HEAD:$GITHUB_REF_NAME"
 
   release-dependency-submission:
     name: Publish resolved Gradle dependency graph

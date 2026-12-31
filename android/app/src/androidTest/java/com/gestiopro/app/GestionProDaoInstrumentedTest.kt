@@ -64,12 +64,283 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(39, migrations.size)
-        for (version in 1 until 40) {
+        assertEquals(45, migrations.size)
+        for (version in 1 until 46) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
             )
+        }
+    }
+
+    @Test
+    fun monthlyClosingsAndAggregatedReportsRemainIndependentForDopAndUsd() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        val start = month + "-01"
+        val end = LocalDate.parse(start).plusMonths(1).toString()
+        val occurredAt = month + "-15T10:00:00"
+        dao.insertSale(sale("currency-period-dop", 12500L).copy(createdAt = occurredAt, currencyCode = "DOP"))
+        dao.insertSale(sale("currency-period-usd", 27500L).copy(createdAt = occurredAt, currencyCode = "USD"))
+        dao.recordExpense(ExpenseEntity(
+            id = "currency-period-expense-dop", category = "Operativo",
+            description = "Gasto DOP", amountCents = 2_000L,
+            occurredAt = occurredAt, paymentMethod = "Efectivo", note = "",
+            createdAt = occurredAt, currencyCode = "DOP"
+        ))
+        dao.recordExpense(ExpenseEntity(
+            id = "currency-period-expense-usd", category = "Operativo",
+            description = "Gasto USD", amountCents = 3_000L,
+            occurredAt = occurredAt, paymentMethod = "Efectivo", note = "",
+            createdAt = occurredAt, currencyCode = "USD"
+        ))
+        dao.recordPerformedServiceCharge(ServiceChargeEntity(
+            id = "currency-period-service-dop", appointmentId = null, serviceId = null,
+            customerId = null, description = "Servicio DOP", performedAt = occurredAt,
+            amountCents = 1_500L, costCents = 0L, status = "open",
+            createdAt = occurredAt, updatedAt = occurredAt, currencyCode = "DOP"
+        ))
+        dao.recordPerformedServiceCharge(ServiceChargeEntity(
+            id = "currency-period-service-usd", appointmentId = null, serviceId = null,
+            customerId = null, description = "Servicio USD", performedAt = occurredAt,
+            amountCents = 2_500L, costCents = 0L, status = "open",
+            createdAt = occurredAt, updatedAt = occurredAt, currencyCode = "USD"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "currency-period-purchase-dop", supplierId = null,
+            subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+            paidCents = 0L, balanceCents = 10_000L, status = "open",
+            createdAt = occurredAt, currencyCode = "DOP"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "currency-period-purchase-usd", supplierId = null,
+            subtotalCents = 15_000L, discountCents = 0L, totalCents = 15_000L,
+            paidCents = 0L, balanceCents = 15_000L, status = "open",
+            createdAt = occurredAt, currencyCode = "USD"
+        ))
+        dao.insertPayment(PaymentEntity(
+            id = "currency-period-payment-dop", saleId = "currency-period-dop",
+            amountCents = 5_000L, paidAt = occurredAt, note = "Cobro DOP",
+            externalReference = null, paymentMethod = "Efectivo"
+        ))
+        dao.insertPayment(PaymentEntity(
+            id = "currency-period-payment-usd", saleId = "currency-period-usd",
+            amountCents = 6_000L, paidAt = occurredAt, note = "Cobro USD",
+            externalReference = null, paymentMethod = "Efectivo"
+        ))
+        dao.insertSupplierPayment(SupplierPaymentEntity(
+            id = "currency-period-supplier-payment-dop", purchaseId = "currency-period-purchase-dop",
+            amountCents = 1_000L, paidAt = occurredAt, note = "Pago DOP",
+            externalReference = null, paymentMethod = "Efectivo"
+        ))
+        dao.insertSupplierPayment(SupplierPaymentEntity(
+            id = "currency-period-supplier-payment-usd", purchaseId = "currency-period-purchase-usd",
+            amountCents = 2_000L, paidAt = occurredAt, note = "Pago USD",
+            externalReference = null, paymentMethod = "Efectivo"
+        ))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "currency-period-cash-dop", businessDate = start,
+            amountCents = 10_000L, note = "Apertura DOP", createdAt = occurredAt,
+            currencyCode = "DOP"
+        ))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "currency-period-cash-usd", businessDate = "$month-02",
+            amountCents = 20_000L, note = "Apertura USD", createdAt = "$month-02T10:00:00",
+            currencyCode = "USD"
+        ))
+        repeat(9) { index ->
+            dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+                id = "currency-period-cash-usd-$index",
+                businessDate = "$month-02",
+                amountCents = 20_000L,
+                note = "Apertura USD histórica $index",
+                createdAt = "$month-02T10:00:${(index + 1).toString().padStart(2, '0')}",
+                currencyCode = "USD"
+            ))
+        }
+        val dopBankAccountId = createTestBankAccount("currency-period-bank-dop", occurredAt)
+        val usdBankAccountId = "currency-period-bank-usd"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankAccountId, bankName = "Banco de prueba", accountName = "Cuenta USD",
+            accountNumber = "TESTUSD", accountType = "Ahorro", currency = "USD",
+            active = true, createdAt = occurredAt, updatedAt = occurredAt
+        ))
+        // Simulate an invalid historical transfer across currencies. It must remain
+        // visible as unresolved, but must not be counted in either currency's cash.
+        dao.insertCashBankTransfer(CashBankTransferEntity(
+            id = "currency-period-cross-currency-transfer",
+            direction = "BANK_TO_BANK", amountCents = 5_000L,
+            occurredAt = occurredAt, note = "Transferencia histórica incompatible",
+            createdAt = occurredAt, sourceBankAccountId = dopBankAccountId,
+            destinationBankAccountId = usdBankAccountId
+        ))
+        val dopOpeningPage = dao.cashOpeningBalancesPageForCurrency("DOP", 10, 0)
+        val usdOpeningPage = dao.cashOpeningBalancesPageForCurrency("USD", 10, 0)
+        assertEquals(listOf("DOP"), dopOpeningPage.map { it.currencyCode }.distinct())
+        assertEquals(10, usdOpeningPage.size)
+        assertTrue(usdOpeningPage.all { it.currencyCode == "USD" })
+        val dopReport = dao.periodReport(start, end, "DOP")
+        val usdReport = dao.periodReport(start, end, "USD")
+        val dopProfit = dao.periodProfit(start, end, "DOP")
+        val usdProfit = dao.periodProfit(start, end, "USD")
+        assertEquals(14_000L, dopReport.salesCents)
+        assertEquals(30_000L, usdReport.salesCents)
+        assertEquals(2_000L, dopReport.expensesCents)
+        assertEquals(3_000L, usdReport.expensesCents)
+        assertEquals(10_000L, dopReport.purchasesCents)
+        assertEquals(15_000L, usdReport.purchasesCents)
+        assertEquals(5_000L, dopReport.collectionsCents)
+        assertEquals(6_000L, usdReport.collectionsCents)
+        assertEquals(1_000L, dopReport.supplierPaymentsCents)
+        assertEquals(2_000L, usdReport.supplierPaymentsCents)
+        assertEquals("La apertura de caja DOP debe aparecer solo en el informe DOP.", 10_000L, dopReport.cashOpeningBalanceCents)
+        assertEquals("La apertura de caja USD debe aparecer solo en el informe USD.", 20_000L, usdReport.cashOpeningBalanceCents)
+        assertEquals(12_000L, dopReport.cashAvailableCents)
+        assertEquals(21_000L, usdReport.cashAvailableCents)
+        assertEquals(14_000L, dopProfit.grossProfitCents)
+        assertEquals(30_000L, usdProfit.grossProfitCents)
+        val dopStatus = dao.periodCurrencyStatus(start, end, "DOP")
+        val usdStatus = dao.periodCurrencyStatus(start, end, "USD")
+        assertEquals(1, dopStatus.knownCurrencyCount)
+        assertEquals(1, usdStatus.knownCurrencyCount)
+        assertEquals("La transferencia entre monedas distintas debe quedar sin asignar.", 1, dopStatus.unknownEntries)
+        assertEquals("La transferencia entre monedas distintas debe quedar sin asignar.", 1, usdStatus.unknownEntries)
+        val dopRows = dao.periodTransactionsPage(start, end, 100, 0, "DOP")
+        val usdRows = dao.periodTransactionsPage(start, end, 100, 0, "USD")
+        assertTrue(dopRows.isNotEmpty() && dopRows.all { it.currencyCode == "DOP" })
+        assertTrue(usdRows.isNotEmpty() && usdRows.all { it.currencyCode == "USD" })
+        val closedAt = LocalDateTime.now().toString()
+        val dopClosing = dao.closePeriod(month, "DOP", closedAt)
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "currency-period-usd-after-dop-close",
+            businessDate = "$month-03",
+            amountCents = 25_000L,
+            note = "Apertura USD posterior al cierre DOP",
+            createdAt = "$month-03T10:00:00",
+            currencyCode = "USD"
+        ))
+        assertTrue("El cierre DOP no debe bloquear operaciones USD del mismo mes.", runCatching {
+            dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+                id = "currency-period-dop-after-dop-close",
+                businessDate = "$month-03",
+                amountCents = 11_000L,
+                note = "Apertura DOP posterior a su cierre",
+                createdAt = "$month-03T10:00:01",
+                currencyCode = "DOP"
+            ))
+        }.isFailure)
+        val usdClosing = dao.closePeriod(month, "USD", closedAt)
+        assertEquals("DOP", dopClosing.currencyCode)
+        assertEquals("USD", usdClosing.currencyCode)
+        assertEquals(14_000L, dao.periodClosingForMonth(month, "DOP")?.salesTotalCents)
+        assertEquals(30_000L, dao.periodClosingForMonth(month, "USD")?.salesTotalCents)
+        assertEquals(10_000L, dao.periodClosingForMonth(month, "DOP")?.purchasesTotalCents)
+        assertEquals(15_000L, dao.periodClosingForMonth(month, "USD")?.purchasesTotalCents)
+        assertTrue("No debe duplicar el cierre DOP del mismo mes.", runCatching {
+            dao.closePeriod(month, "DOP", closedAt)
+        }.isFailure)
+    }
+
+    @Test
+    fun unknownCashOpeningStaysUnassignedAndDoesNotMixWithVerifiedCurrency() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        val start = "$month-01"
+        val end = LocalDate.parse(start).plusMonths(1).toString()
+        val occurredAt = "$month-15T10:00:00"
+        dao.insertSale(sale("unknown-cash-opening-sale", 15000L).copy(
+            createdAt = occurredAt,
+            currencyCode = "DOP"
+        ))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "unknown-cash-opening",
+            businessDate = start,
+            amountCents = 45000L,
+            note = "Apertura histórica no verificada",
+            createdAt = occurredAt,
+            currencyCode = null
+        ))
+
+        val status = dao.periodCurrencyStatus(start, end, "DOP")
+        assertTrue("La apertura histórica sin moneda debe seguir identificada como desconocida.", status.unknownEntries > 0)
+        assertEquals(null, dao.cashOpeningBalanceById("unknown-cash-opening")?.currencyCode)
+        assertEquals(
+            "El historial sin moneda debe seguir visible en la consulta de registros no asignados.",
+            "unknown-cash-opening",
+            dao.cashOpeningBalancesUnassignedPage(10, 0).single().id
+        )
+        assertTrue(
+            dao.cashOpeningBalancesPageForCurrency("DOP", 10, 0).none { it.id == "unknown-cash-opening" }
+        )
+        val report = dao.periodReport(start, end, "DOP")
+        assertEquals("La apertura desconocida no debe sumarse al saldo inicial DOP.", 0L, report.cashOpeningBalanceCents)
+        assertFalse("La apertura desconocida no debe configurar el saldo inicial DOP.", report.cashOpeningConfigured)
+        val closing = dao.closePeriod(month, "DOP", LocalDateTime.now().toString())
+        assertEquals("DOP", closing.currencyCode)
+        assertEquals(null, dao.cashOpeningBalanceById("unknown-cash-opening")?.currencyCode)
+    }
+
+    @Test
+    fun historicalUnknownClosingIsPreservedAndCannotBeDuplicatedAsDopOrUsd() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        dao.insertPeriodClosing(PeriodClosingEntity(
+            id = "legacy-unknown-closing",
+            month = month,
+            salesTotalCents = 0L,
+            collectionsCents = 0L,
+            receivablesCents = 0L,
+            purchasesTotalCents = 0L,
+            supplierPaymentsCents = 0L,
+            payablesCents = 0L,
+            grossProfitCents = 0L,
+            closedAt = LocalDateTime.now().toString(),
+            currencyCode = null
+        ))
+
+        assertEquals(null, dao.periodClosingForMonth(month, "DOP"))
+        assertEquals(null, dao.periodClosingForMonth(month, "USD"))
+        assertTrue("Un cierre histórico sin moneda debe impedir crear un cierre DOP duplicado.", runCatching {
+            dao.closePeriod(month, "DOP", LocalDateTime.now().toString())
+        }.isFailure)
+        assertTrue("Un cierre histórico sin moneda debe impedir crear un cierre USD duplicado.", runCatching {
+            dao.closePeriod(month, "USD", LocalDateTime.now().toString())
+        }.isFailure)
+    }
+
+    @Test
+    fun freshEncryptedDatabaseEnforcesUnknownCurrencyClosingUniqueness() = runBlocking {
+        val context = isolatedTestContext()
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        try {
+            val persistentDao = GestionProDatabase.getInstance(context).gestionProDao()
+            val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+            val closing = PeriodClosingEntity(
+                id = "fresh-unknown-closing",
+                month = month,
+                salesTotalCents = 0L,
+                collectionsCents = 0L,
+                receivablesCents = 0L,
+                purchasesTotalCents = 0L,
+                supplierPaymentsCents = 0L,
+                payablesCents = 0L,
+                grossProfitCents = 0L,
+                closedAt = LocalDateTime.now().toString(),
+                currencyCode = null
+            )
+            persistentDao.insertPeriodClosing(closing)
+
+            assertTrue(
+                "Una base nueva también debe impedir un segundo cierre sin moneda en el mismo mes.",
+                runCatching {
+                    persistentDao.insertPeriodClosing(closing.copy(id = "fresh-unknown-closing-duplicate"))
+                }.isFailure
+            )
+            assertEquals(
+                1,
+                persistentDao.allPeriodClosings().count { it.month == month && it.currencyCode == null }
+            )
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
         }
     }
 
@@ -108,25 +379,29 @@ class GestionProDaoInstrumentedTest {
         val end = today.plusDays(1).toString()
         val startAt = start + "T00:00:00"
         val endAt = end + "T00:00:00"
+        val bankAccountId = createTestBankAccount("transfer-bank-account", timestamp)
 
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "transfer-cash-opening", businessDate = today.minusDays(1).toString(),
             amountCents = 100_000L, note = "Caja inicial", createdAt = timestamp
         ))
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "transfer-bank-opening", businessDate = today.minusDays(1).toString(),
-            amountCents = 200_000L, note = "Banco inicial", createdAt = timestamp
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "transfer-bank-opening", bankAccountId = bankAccountId,
+            businessDate = today.minusDays(1).toString(), amountCents = 200_000L,
+            note = "Banco inicial", createdAt = timestamp
         ))
 
-        dao.recordCashBankTransfer(CashBankTransferEntity(
+        dao.recordBankAccountTransfer(CashBankTransferEntity(
             id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
-            amountCents = 30_000L, occurredAt = timestamp, note = "Depósito de prueba", createdAt = timestamp
-        ))
+            amountCents = 30_000L, occurredAt = timestamp, note = "Depósito de prueba", createdAt = timestamp,
+            destinationBankAccountId = bankAccountId
+        ), "DOP")
         val withdrawalAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
-        dao.recordCashBankTransfer(CashBankTransferEntity(
+        dao.recordBankAccountTransfer(CashBankTransferEntity(
             id = "cash-bank-withdrawal-test", direction = "BANK_TO_CASH",
-            amountCents = 10_000L, occurredAt = withdrawalAt, note = "Retiro de prueba", createdAt = withdrawalAt
-        ))
+            amountCents = 10_000L, occurredAt = withdrawalAt, note = "Retiro de prueba", createdAt = withdrawalAt,
+            sourceBankAccountId = bankAccountId
+        ), "DOP")
 
         val report = dao.periodReport(start, end)
         val bank = dao.bankBalanceAt(end)
@@ -151,23 +426,230 @@ class GestionProDaoInstrumentedTest {
         assertTrue(bankRows.any { it.operationType == "Depósito de caja a banco" && it.impactCents == 30_000L })
         assertTrue(bankRows.any { it.operationType == "Retiro de banco a caja" && it.impactCents == -10_000L })
         assertTrue(runCatching {
-            dao.recordCashBankTransfer(CashBankTransferEntity(
+            dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
-                amountCents = 30_000L, occurredAt = timestamp, note = "Duplicado", createdAt = timestamp
-            ))
+                amountCents = 30_000L, occurredAt = timestamp, note = "Duplicado", createdAt = timestamp,
+                destinationBankAccountId = bankAccountId
+            ), "DOP")
         }.isFailure)
         assertTrue(runCatching {
-            dao.recordCashBankTransfer(CashBankTransferEntity(
+            dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "invalid-cash-bank-transfer", direction = "CASH_TO_BANK",
-                amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp
-            ))
+                amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp,
+                destinationBankAccountId = bankAccountId
+            ), "DOP")
         }.isFailure)
         assertTrue(runCatching {
-            dao.recordCashBankTransfer(CashBankTransferEntity(
+            dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "invalid-transfer-direction", direction = "OTHER",
                 amountCents = 1_000L, occurredAt = timestamp, note = "", createdAt = timestamp
-            ))
+            ), "DOP")
         }.isFailure)
+    }
+
+    @Test
+    fun internalTransferReversalsAreExactIdempotentAndRestoreCashAndBankBalances() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        val start = today.toString()
+        val end = today.plusDays(1).toString()
+        val bankA = createTestBankAccount("transfer-reversal-bank-a", timestamp)
+        val bankB = createTestBankAccount("transfer-reversal-bank-b", timestamp)
+
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "transfer-reversal-cash-opening",
+            businessDate = today.minusDays(1).toString(),
+            amountCents = 100_000L,
+            note = "Saldo inicial de caja",
+            createdAt = timestamp
+        ))
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "transfer-reversal-bank-a-opening",
+            bankAccountId = bankA,
+            businessDate = today.minusDays(1).toString(),
+            amountCents = 200_000L,
+            note = "Saldo inicial A",
+            createdAt = timestamp
+        ))
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "transfer-reversal-bank-b-opening",
+            bankAccountId = bankB,
+            businessDate = today.minusDays(1).toString(),
+            amountCents = 150_000L,
+            note = "Saldo inicial B",
+            createdAt = timestamp
+        ))
+
+        val deposit = CashBankTransferEntity(
+            id = "transfer-reversal-deposit",
+            direction = "CASH_TO_BANK",
+            amountCents = 30_000L,
+            occurredAt = timestamp,
+            note = "Depósito original",
+            createdAt = timestamp,
+            destinationBankAccountId = bankA
+        )
+        dao.recordBankAccountTransfer(deposit, "DOP")
+        val tooEarlyReversalAt = LocalDateTime.parse(timestamp).minusSeconds(1).toString()
+        assertTrue(
+            "Una reversión no puede preceder al movimiento original ni siquiera dentro del mismo día.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id, "transfer-reversal-too-early", tooEarlyReversalAt, "Fecha anterior"
+                )
+            }.isFailure
+        )
+        val depositReversedAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
+        val depositReversal = dao.reverseCashBankTransfer(
+            deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Depósito duplicado"
+        )
+        assertEquals("BANK_TO_CASH", depositReversal.direction)
+        assertEquals(bankA, depositReversal.sourceBankAccountId)
+        assertEquals(null, depositReversal.destinationBankAccountId)
+        assertEquals(deposit.amountCents, depositReversal.amountCents)
+        assertEquals(deposit.id, depositReversal.reversalOfTransferId)
+        assertEquals(
+            depositReversal,
+            dao.reverseCashBankTransfer(
+                deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Depósito duplicado"
+            )
+        )
+        assertTrue(
+            "Un reintento con motivo diferente no debe aceptar una reversión distinta.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Otro motivo"
+                )
+            }.isFailure
+        )
+        assertTrue(
+            "Un reintento con una fecha distinta no debe reutilizar silenciosamente otra reversión.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id,
+                    "transfer-reversal-deposit-reversal",
+                    LocalDateTime.parse(depositReversedAt).plusSeconds(1).toString(),
+                    "Depósito duplicado"
+                )
+            }.isFailure
+        )
+        assertTrue(
+            "Un reintento con otro identificador no debe aceptar la reversión anterior.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id, "transfer-reversal-deposit-reversal-new-id", depositReversedAt, "Depósito duplicado"
+                )
+            }.isFailure
+        )
+        assertTrue(
+            "Una reversión no puede revertirse nuevamente.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    depositReversal.id, "transfer-reversal-of-reversal", depositReversedAt, "Segundo intento"
+                )
+            }.isFailure
+        )
+        assertEquals(deposit, dao.cashBankTransferById(deposit.id))
+
+        val interbankAt = LocalDateTime.parse(timestamp).plusSeconds(2).toString()
+        val interbank = CashBankTransferEntity(
+            id = "transfer-reversal-between-banks",
+            direction = "BANK_TO_BANK",
+            amountCents = 10_000L,
+            occurredAt = interbankAt,
+            note = "Transferencia entre cuentas",
+            createdAt = interbankAt,
+            sourceBankAccountId = bankA,
+            destinationBankAccountId = bankB
+        )
+        dao.recordBankAccountTransfer(interbank, "DOP")
+        val interbankReversedAt = LocalDateTime.parse(timestamp).plusSeconds(3).toString()
+        val interbankReversal = dao.reverseCashBankTransfer(
+            interbank.id, "transfer-reversal-between-banks-reversal", interbankReversedAt, "Cuenta incorrecta"
+        )
+        assertEquals("BANK_TO_BANK", interbankReversal.direction)
+        assertEquals(bankB, interbankReversal.sourceBankAccountId)
+        assertEquals(bankA, interbankReversal.destinationBankAccountId)
+        assertEquals(interbank.id, interbankReversal.reversalOfTransferId)
+
+        val balances = dao.bankAccountBalancesAt(end)
+        assertEquals(200_000L, balances.single { it.accountId == bankA }.availableCents)
+        assertEquals(150_000L, balances.single { it.accountId == bankB }.availableCents)
+        assertEquals(350_000L, dao.bankBalanceAt(end).availableCents)
+        val report = dao.periodReport(start, end)
+        assertEquals(100_000L, report.cashAvailableCents)
+        assertEquals(0L, report.salesCents)
+        assertEquals(0L, report.purchasesCents)
+        assertEquals(0L, report.expensesCents)
+        assertEquals(0L, report.refundsCents)
+        assertEquals(
+            4,
+            dao.cashBankTransfersBetween(start, end).size
+        )
+    }
+
+    @Test
+    fun internalTransfersCannotBeRecordedOrReversedInsideAClosedPeriod() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        val closedMonth = today.minusMonths(1).withDayOfMonth(1)
+        val monthKey = closedMonth.toString().take(7)
+        val accountId = createTestBankAccount("closed-period-transfer-bank", timestamp)
+        dao.insertPeriodClosing(PeriodClosingEntity(
+            id = "closed-period-transfer-closing",
+            month = monthKey,
+            salesTotalCents = 0L,
+            collectionsCents = 0L,
+            receivablesCents = 0L,
+            purchasesTotalCents = 0L,
+            supplierPaymentsCents = 0L,
+            payablesCents = 0L,
+            grossProfitCents = 0L,
+            closedAt = timestamp,
+            currencyCode = "DOP"
+        ))
+
+        val originalAt = closedMonth.plusDays(10).atTime(10, 0).toString()
+        val original = CashBankTransferEntity(
+            id = "historical-transfer-for-reversal",
+            direction = "CASH_TO_BANK",
+            amountCents = 5_000L,
+            occurredAt = originalAt,
+            note = "Movimiento histórico",
+            createdAt = originalAt,
+            destinationBankAccountId = accountId
+        )
+        assertTrue(
+            "No se debe registrar un depósito retroactivo dentro de un período cerrado.",
+            runCatching { dao.recordBankAccountTransfer(original, "DOP") }.isFailure
+        )
+        assertTrue(
+            "Tampoco se deben registrar movimientos de caja históricos en un período cerrado.",
+            runCatching {
+                dao.recordCashBankTransfer(original.copy(
+                    id = "historical-cash-transfer",
+                    destinationBankAccountId = null
+                ))
+            }.isFailure
+        )
+
+        // Simulate an existing legacy transfer that predates the period closing.
+        dao.insertCashBankTransfer(original)
+        val reversalInsideClosedMonth = closedMonth.plusDays(11).atTime(10, 0).toString()
+        assertTrue(
+            "La reversión no puede alterar retroactivamente un mes ya cerrado.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    original.id, "closed-month-reversal", reversalInsideClosedMonth, "Corrección"
+                )
+            }.isFailure
+        )
+
+        val currentReversal = dao.reverseCashBankTransfer(
+            original.id, "open-month-reversal", timestamp, "Corrección en período abierto"
+        )
+        assertEquals(original.id, currentReversal.reversalOfTransferId)
+        assertEquals("BANK_TO_CASH", currentReversal.direction)
     }
 
     @After
@@ -1012,7 +1494,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "method-purchase", supplierId = null,
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
-            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
 
         assertTrue(runCatching {
@@ -1089,7 +1572,7 @@ class GestionProDaoInstrumentedTest {
         val bankAccountId = createTestBankAccount("bank-idempotency-supplier", timestamp)
         val purchaseId = "payment-idempotency-purchase"
         dao.insertPurchase(PurchaseEntity(
-            id = purchaseId, supplierId = null, subtotalCents = 10_000L, discountCents = 0L,
+            id = purchaseId, supplierId = null, subtotalCents = 10_000L, currencyCode = "DOP", discountCents = 0L,
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
             status = "open", createdAt = timestamp
         ))
@@ -1123,7 +1606,7 @@ class GestionProDaoInstrumentedTest {
             phone = "", address = "", createdAt = timestamp
         ))
         dao.insertPurchase(PurchaseEntity(
-            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement",
+            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement", currencyCode = "DOP",
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
             paidCents = 0L, balanceCents = 10_000L, status = "open",
             createdAt = timestamp, dueAt = today.minusDays(2).toString()
@@ -1136,6 +1619,17 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
         assertTrue("El reintento exacto debe ser idempotente.", dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
         assertTrue(runCatching { dao.reverseSupplierPayment(original.id, timestamp, "Motivo diferente") }.isFailure)
+        val originalBankMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT"
+        )
+        val reversalBankMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT_REVERSAL", original.id, "SUPPLIER_PAYMENT_REVERSAL"
+        )
+        assertTrue("El pago bancario original debe conservar su movimiento.", originalBankMovement != null)
+        assertTrue("La reversión del pago al proveedor debe quedar en el ledger.", reversalBankMovement != null)
+        assertEquals(originalBankMovement!!.bankAccountId, reversalBankMovement!!.bankAccountId)
+        assertEquals(-originalBankMovement.amountCents, reversalBankMovement.amountCents)
+        assertEquals(originalBankMovement.id, reversalBankMovement.reversalOfMovementId)
 
         val purchase = dao.findPurchase("supplier-reversal-purchase")!!
         assertEquals(0L, purchase.paidCents)
@@ -1196,7 +1690,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "statement-purchase", supplierId = "statement-supplier",
             subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
-            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment(
             "statement-sale", 3_000L, timestamp, "Abono cliente", paymentMethod = "Efectivo"
@@ -1219,28 +1714,385 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun unknownCurrencyOpeningBalanceCannotBePaidFromAnArbitraryBankAccount() = runBlocking {
+        val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-opening-unknown-currency", timestamp)
+        dao.insertCustomer(CustomerEntity(
+            id = "opening-customer-unknown-currency", name = "Cliente histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 1_000L,
+            openingBalanceAt = LocalDate.now().minusDays(2).toString()
+        ))
+        assertTrue("Un saldo inicial de moneda desconocida no debe asociarse a una cuenta arbitraria.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer-unknown-currency", 500L, timestamp, "Moneda no confirmada",
+                externalReference = "opening-customer-unknown-currency-ref",
+                paymentMethod = "Transferencia", bankAccountId = bankAccountId
+            )
+        }.isFailure)
+    }
+
+    @Test
+    fun financialRetriesRejectBankAccountsWhoseCurrencyNoLongerMatchesTheOperation() = runBlocking {
+        val timestamp = now()
+        val previousDate = LocalDate.now().minusDays(2).toString()
+        suspend fun account(id: String) = createTestBankAccount(id, timestamp)
+        fun changeCurrency(id: String, currency: String) {
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_accounts SET currency = ? WHERE id = ?",
+                arrayOf(currency, id)
+            )
+        }
+        suspend fun assertCurrencyRetryRejected(id: String, retry: suspend () -> Unit) {
+            changeCurrency(id, "USD")
+            val rejected = try {
+                retry()
+                false
+            } catch (_: Exception) {
+                true
+            } finally {
+                changeCurrency(id, "DOP")
+            }
+            assertTrue("El reintento debe rechazar la cuenta $id después de cambiar su moneda.", rejected)
+        }
+
+        val saleAccount = account("retry-currency-sale")
+        dao.insertSale(SaleEntity(
+            id = "retry-currency-sale", customerId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.registerPayment("retry-currency-sale", 1_000L, timestamp, "Cobro", "retry-currency-sale-ref",
+            "Transferencia", saleAccount)
+        assertCurrencyRetryRejected(saleAccount) {
+            dao.registerPayment("retry-currency-sale", 1_000L, timestamp, "Cobro", "retry-currency-sale-ref",
+                "Transferencia", saleAccount)
+        }
+
+        val purchaseAccount = account("retry-currency-purchase")
+        dao.insertPurchase(PurchaseEntity(
+            id = "retry-currency-purchase", supplierId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.registerSupplierPayment("retry-currency-purchase", 1_000L, timestamp, "Pago", "retry-currency-purchase-ref",
+            "Transferencia", purchaseAccount)
+        assertCurrencyRetryRejected(purchaseAccount) {
+            dao.registerSupplierPayment("retry-currency-purchase", 1_000L, timestamp, "Pago", "retry-currency-purchase-ref",
+                "Transferencia", purchaseAccount)
+        }
+
+        val customerAccount = account("retry-currency-customer-opening")
+        dao.insertCustomer(CustomerEntity(
+            id = "retry-currency-customer", name = "Cliente", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = previousDate, currencyCode = "DOP"
+        ))
+        dao.registerCustomerOpeningBalancePayment("retry-currency-customer", 1_000L, timestamp, "Abono",
+            "retry-currency-customer-ref", "Transferencia", customerAccount)
+        assertCurrencyRetryRejected(customerAccount) {
+            dao.registerCustomerOpeningBalancePayment("retry-currency-customer", 1_000L, timestamp, "Abono",
+                "retry-currency-customer-ref", "Transferencia", customerAccount)
+        }
+
+        val supplierAccount = account("retry-currency-supplier-opening")
+        dao.insertSupplier(SupplierEntity(
+            id = "retry-currency-supplier", name = "Proveedor", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = previousDate, currencyCode = "DOP"
+        ))
+        dao.registerSupplierOpeningBalancePayment("retry-currency-supplier", 1_000L, timestamp, "Pago",
+            "retry-currency-supplier-ref", "Transferencia", supplierAccount)
+        assertCurrencyRetryRejected(supplierAccount) {
+            dao.registerSupplierOpeningBalancePayment("retry-currency-supplier", 1_000L, timestamp, "Pago",
+                "retry-currency-supplier-ref", "Transferencia", supplierAccount)
+        }
+
+        val serviceAccount = account("retry-currency-service")
+        dao.insertServiceCharge(ServiceChargeEntity(
+            id = "retry-currency-service", appointmentId = null, serviceId = null, customerId = null,
+            description = "Servicio", performedAt = timestamp, amountCents = 5_000L, costCents = null,
+            status = "open", createdAt = timestamp, updatedAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.registerServicePayment("retry-currency-service", 1_000L, timestamp, "Cobro",
+            "retry-currency-service-ref", "Transferencia", serviceAccount)
+        assertCurrencyRetryRejected(serviceAccount) {
+            dao.registerServicePayment("retry-currency-service", 1_000L, timestamp, "Cobro",
+                "retry-currency-service-ref", "Transferencia", serviceAccount)
+        }
+
+        val expenseAccount = account("retry-currency-expense")
+        val expense = ExpenseEntity(
+            id = "retry-currency-expense", category = "Prueba", description = "Gasto",
+            amountCents = 1_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
+            note = "Gasto de prueba", createdAt = timestamp, currencyCode = "DOP"
+        )
+        dao.recordExpense(expense, expenseAccount)
+        assertCurrencyRetryRejected(expenseAccount) { dao.recordExpense(expense, expenseAccount) }
+
+        val saleRefundAccount = account("retry-currency-sale-refund")
+        dao.insertSale(SaleEntity(
+            id = "retry-currency-sale-refund-parent", customerId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 5_000L,
+            balanceCents = 0L, status = "paid", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "retry-currency-sale-refund", saleId = "retry-currency-sale-refund-parent",
+            amountCents = 1_000L, settlement = "refund", reason = "Prueba", createdAt = timestamp
+        ))
+        dao.completeSaleRefund("retry-currency-sale-refund", timestamp, "Transferencia", saleRefundAccount)
+        assertCurrencyRetryRejected(saleRefundAccount) {
+            dao.completeSaleRefund("retry-currency-sale-refund", timestamp, "Transferencia", saleRefundAccount)
+        }
+
+        val purchaseRefundAccount = account("retry-currency-purchase-refund")
+        dao.insertPurchase(PurchaseEntity(
+            id = "retry-currency-purchase-refund-parent", supplierId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 5_000L,
+            balanceCents = 0L, status = "paid", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "retry-currency-purchase-refund", purchaseId = "retry-currency-purchase-refund-parent",
+            amountCents = 1_000L, settlement = "refund", reason = "Prueba", createdAt = timestamp
+        ))
+        dao.completePurchaseRefund("retry-currency-purchase-refund", timestamp, "Transferencia", purchaseRefundAccount)
+        assertCurrencyRetryRejected(purchaseRefundAccount) {
+            dao.completePurchaseRefund("retry-currency-purchase-refund", timestamp, "Transferencia", purchaseRefundAccount)
+        }
+
+        val reversedAt = LocalDateTime.parse(timestamp).plusSeconds(10).toString()
+        val salePaymentId = dao.paymentByExternalReference("retry-currency-sale-ref")!!.id
+        assertCurrencyRetryRejected(saleAccount) {
+            dao.reverseSalePayment(salePaymentId, reversedAt, "Moneda alterada")
+        }
+        val supplierPaymentId = dao.supplierPaymentByExternalReference("retry-currency-purchase-ref")!!.id
+        assertCurrencyRetryRejected(purchaseAccount) {
+            dao.reverseSupplierPayment(supplierPaymentId, reversedAt, "Moneda alterada")
+        }
+        val customerOpeningPaymentId = dao.customerOpeningBalancePaymentByExternalReference("retry-currency-customer-ref")!!.id
+        assertCurrencyRetryRejected(customerAccount) {
+            dao.reverseCustomerOpeningBalancePayment(customerOpeningPaymentId, reversedAt, "Moneda alterada")
+        }
+        val supplierOpeningPaymentId = dao.supplierOpeningBalancePaymentByExternalReference("retry-currency-supplier-ref")!!.id
+        assertCurrencyRetryRejected(supplierAccount) {
+            dao.reverseSupplierOpeningBalancePayment(supplierOpeningPaymentId, reversedAt, "Moneda alterada")
+        }
+        val servicePaymentId = dao.servicePaymentByExternalReference("retry-currency-service-ref")!!.id
+        assertCurrencyRetryRejected(serviceAccount) {
+            dao.reverseServicePayment(servicePaymentId, reversedAt, "Moneda alterada")
+        }
+    }
+
+    @Test
+    fun servicePaymentRetryRejectsBankMovementWithAlteredTypeWithoutChangingBalances() = runBlocking {
+        val timestamp = now()
+        val accountId = createTestBankAccount("service-retry-integrity-account", timestamp)
+        dao.insertServiceCharge(ServiceChargeEntity(
+            id = "service-retry-integrity-charge", appointmentId = null, serviceId = null,
+            customerId = null, description = "Servicio de prueba", performedAt = timestamp,
+            amountCents = 5_000L, costCents = null, status = "open",
+            createdAt = timestamp, updatedAt = timestamp, currencyCode = "DOP"
+        ))
+
+        val reference = "service-retry-integrity-reference"
+        val first = dao.registerServicePayment(
+            "service-retry-integrity-charge", 1_000L, timestamp, "Cobro de prueba",
+            reference, "Transferencia", accountId
+        )
+        assertTrue(first is PaymentValidation.Accepted)
+        val payment = dao.servicePaymentByExternalReference(reference)
+            ?: throw AssertionError("Debe persistirse el cobro original.")
+
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("ALTERED_SERVICE_PAYMENT", "service-payment:${payment.id}")
+        )
+
+        assertTrue(
+            "Un reintento no debe aceptar un movimiento bancario cuyo tipo fue alterado.",
+            runCatching {
+                dao.registerServicePayment(
+                    "service-retry-integrity-charge", 1_000L, timestamp, "Cobro de prueba",
+                    reference, "Transferencia", accountId
+                )
+            }.isFailure
+        )
+        assertEquals(1, dao.servicePaymentReferenceCount(reference))
+        assertEquals(1_000L, dao.netServicePaymentsCents("service-retry-integrity-charge"))
+
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("SERVICE_PAYMENT", "service-payment:${payment.id}")
+        )
+        assertTrue(dao.registerServicePayment(
+            "service-retry-integrity-charge", 1_000L, timestamp, "Cobro de prueba",
+            reference, "Transferencia", accountId
+        ) is PaymentValidation.Accepted)
+        assertEquals(1, dao.servicePaymentReferenceCount(reference))
+        assertEquals(1_000L, dao.netServicePaymentsCents("service-retry-integrity-charge"))
+    }
+
+    @Test
+    fun financialPaymentRetriesRejectAlteredBankMovementIdentity() = runBlocking {
+        val timestamp = now()
+        val accountId = createTestBankAccount("retry-movement-identity-account", timestamp)
+        val db = database.openHelper.writableDatabase
+
+        suspend fun assertMovementIdentityRejected(
+            movementId: String,
+            movementType: String,
+            retry: suspend () -> Unit
+        ) {
+            db.execSQL(
+                "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+                arrayOf("ALTERED_$movementType", movementId)
+            )
+            assertTrue(
+                "El reintento debe rechazar la identidad bancaria alterada: $movementId",
+                runCatching { retry() }.isFailure
+            )
+            db.execSQL(
+                "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+                arrayOf(movementType, movementId)
+            )
+            retry()
+        }
+
+        dao.insertCustomer(CustomerEntity(
+            id = "retry-identity-customer", name = "Cliente prueba",
+            createdAt = timestamp, openingBalanceCents = 5_000L,
+            openingBalanceAt = timestamp.take(10), currencyCode = "DOP"
+        ))
+        val customerOpeningRef = "retry-identity-customer-opening"
+        assertTrue(dao.registerCustomerOpeningBalancePayment(
+            "retry-identity-customer", 1_000L, timestamp, "Abono",
+            customerOpeningRef, "Transferencia", accountId
+        ) is PaymentValidation.Accepted)
+        val customerOpening = dao.customerOpeningBalancePaymentByExternalReference(customerOpeningRef)!!
+        assertMovementIdentityRejected(
+            "customer-opening-payment:${customerOpening.id}", "CUSTOMER_OPENING_PAYMENT"
+        ) {
+            assertTrue(dao.registerCustomerOpeningBalancePayment(
+                "retry-identity-customer", 1_000L, timestamp, "Abono",
+                customerOpeningRef, "Transferencia", accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        dao.insertSupplier(SupplierEntity(
+            id = "retry-identity-supplier", name = "Proveedor prueba",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = timestamp.take(10),
+            currencyCode = "DOP"
+        ))
+        val supplierOpeningRef = "retry-identity-supplier-opening"
+        assertTrue(dao.registerSupplierOpeningBalancePayment(
+            "retry-identity-supplier", 1_000L, timestamp, "Pago",
+            supplierOpeningRef, "Transferencia", accountId
+        ) is PaymentValidation.Accepted)
+        val supplierOpening = dao.supplierOpeningBalancePaymentByExternalReference(supplierOpeningRef)!!
+        assertMovementIdentityRejected(
+            "supplier-opening-payment:${supplierOpening.id}", "SUPPLIER_OPENING_PAYMENT"
+        ) {
+            assertTrue(dao.registerSupplierOpeningBalancePayment(
+                "retry-identity-supplier", 1_000L, timestamp, "Pago",
+                supplierOpeningRef, "Transferencia", accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        dao.insertSale(SaleEntity(
+            id = "retry-identity-sale", customerId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
+        ))
+        val saleRef = "retry-identity-sale-payment"
+        assertTrue(dao.registerPayment(
+            "retry-identity-sale", 1_000L, timestamp, "Cobro",
+            externalReference = saleRef, paymentMethod = "Transferencia", bankAccountId = accountId
+        ) is PaymentValidation.Accepted)
+        val salePayment = dao.paymentByExternalReference(saleRef)!!
+        assertMovementIdentityRejected("sale-payment:${salePayment.id}", "SALE_PAYMENT") {
+            assertTrue(dao.registerPayment(
+                "retry-identity-sale", 1_000L, timestamp, "Cobro",
+                externalReference = saleRef, paymentMethod = "Transferencia", bankAccountId = accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        dao.insertPurchase(PurchaseEntity(
+            id = "retry-identity-purchase", supplierId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
+        ))
+        val supplierRef = "retry-identity-supplier-payment"
+        assertTrue(dao.registerSupplierPayment(
+            "retry-identity-purchase", 1_000L, timestamp, "Pago",
+            externalReference = supplierRef, paymentMethod = "Transferencia", bankAccountId = accountId
+        ) is PaymentValidation.Accepted)
+        val supplierPayment = dao.supplierPaymentByExternalReference(supplierRef)!!
+        assertMovementIdentityRejected("supplier-payment:${supplierPayment.id}", "SUPPLIER_PAYMENT") {
+            assertTrue(dao.registerSupplierPayment(
+                "retry-identity-purchase", 1_000L, timestamp, "Pago",
+                externalReference = supplierRef, paymentMethod = "Transferencia", bankAccountId = accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        assertEquals(1, dao.paymentHistoryForSale("retry-identity-sale").size)
+        assertEquals(1, dao.supplierPaymentsForPurchase("retry-identity-purchase").size)
+        db.query("SELECT COUNT(*) FROM customer_opening_balance_payments WHERE customerId = 'retry-identity-customer'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+        }
+        db.query("SELECT COUNT(*) FROM supplier_opening_balance_payments WHERE supplierId = 'retry-identity-supplier'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+        }
+    }
+
+    @Test
     fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-opening-balances", timestamp)
         dao.insertCustomer(CustomerEntity(
             id = "opening-customer", name = "Cliente con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 6_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
+            openingBalanceCents = 6_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString(),
+            currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "opening-supplier", name = "Proveedor con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
+            openingBalanceCents = 5_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString(),
+            currencyCode = "DOP"
         ))
 
+        val usdAccount = dao.bankAccountById(bankAccountId)!!.copy(
+            id = "bank-opening-balances-usd",
+            accountNumber = "TESTOPENINGUSD",
+            currency = "USD"
+        )
+        dao.createBankAccount(usdAccount)
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "opening-cash-test", businessDate = LocalDate.now().minusDays(1).toString(),
             amountCents = 10_000L, note = "Apertura de prueba", createdAt = timestamp
         ))
+        assertTrue("Un saldo inicial DOP no puede cobrarse en una cuenta USD.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer", 500L, timestamp, "Moneda distinta",
+                externalReference = "opening-customer-wrong-currency",
+                paymentMethod = "Transferencia", bankAccountId = usdAccount.id
+            )
+        }.isFailure)
         assertTrue(dao.registerCustomerOpeningBalancePayment(
             "opening-customer", 2_000L, timestamp, "Abono a deuda anterior",
             externalReference = "opening-customer-payment-1", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
+        assertTrue("Un saldo inicial DOP de proveedor no puede pagarse desde una cuenta USD.", runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                "opening-supplier", 500L, timestamp, "Moneda distinta",
+                externalReference = "opening-supplier-wrong-currency",
+                paymentMethod = "Transferencia", bankAccountId = usdAccount.id
+            )
+        }.isFailure)
         assertTrue(dao.registerSupplierOpeningBalancePayment(
             "opening-supplier", 1_500L, timestamp, "Pago de deuda anterior",
             externalReference = "opening-supplier-payment-1", paymentMethod = "Efectivo"
@@ -1282,8 +2134,8 @@ class GestionProDaoInstrumentedTest {
         assertEquals(5_000L, supplierRows.single { it.operationType == "Saldo inicial" }.debitCents)
         assertEquals(2_000L, supplierRows.filter { it.operationType == "Abono saldo inicial" }.sumOf { it.creditCents })
         assertEquals(3_000L, supplierRows.sumOf { it.debitCents - it.creditCents })
-        assertEquals(4_000L, dao.openCustomerOpeningBalances().single().balanceCents)
-        assertEquals(3_000L, dao.openSupplierOpeningBalances().single().balanceCents)
+        assertEquals(4_000L, dao.openCustomerOpeningBalances().single { it.id == "opening-customer" }.balanceCents)
+        assertEquals(3_000L, dao.openSupplierOpeningBalances().single { it.id == "opening-supplier" }.balanceCents)
 
         assertTrue(runCatching {
             dao.registerCustomerOpeningBalancePayment(
@@ -1314,7 +2166,7 @@ class GestionProDaoInstrumentedTest {
         val dashboard = dao.dashboardSummary(LocalDate.now().toString())
         assertEquals(4_000L, dashboard.receivablesCents)
         assertEquals(3_000L, dashboard.payablesCents)
-        assertEquals(1_500L, dao.bankBalanceAt(end).availableCents)
+        assertEquals(1_500L, dao.bankAccountBalancesAt(end).single { it.accountId == bankAccountId }.availableCents)
         val bankRows = dao.bankMovementsBetween(start, end, 50)
         assertEquals(2, bankRows.size)
         assertEquals(1_500L, bankRows.sumOf { it.impactCents })
@@ -1422,7 +2274,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(10_000L, reversedReport.cashAvailableCents)
         assertEquals(6_000L, reversedReport.receivablesCents)
         assertEquals(5_000L, reversedReport.payablesCents)
-        assertEquals(0L, dao.bankBalanceAt(end).availableCents)
+        assertEquals(0L, dao.bankAccountBalancesAt(end).single { it.accountId == bankAccountId }.availableCents)
         assertEquals(0L, dao.bankMovementsBetween(start, end, 50).sumOf { it.impactCents })
         val reversedPeriodRows = dao.periodTransactionsPage(start, end, 50, 0)
         assertTrue(reversedPeriodRows.any { it.operationType == "Reversión de abono saldo inicial cliente" && it.amountCents == -2_000L })
@@ -1461,20 +2313,23 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "reversal-customer", name = "Cliente reversión", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = openingDate
+            openingBalanceCents = 10_000L, openingBalanceAt = openingDate,
+            currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "reversal-supplier", name = "Proveedor reversión", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = openingDate
+            openingBalanceCents = 10_000L, openingBalanceAt = openingDate,
+            currencyCode = "DOP"
         ))
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "reversal-cash-opening", businessDate = openingDate,
             amountCents = 50_000L, note = "Apertura de prueba", createdAt = timestamp
         ))
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "reversal-bank-opening", businessDate = openingDate,
-            amountCents = 100_000L, note = "Apertura de prueba", createdAt = timestamp
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "reversal-bank-opening", bankAccountId = bankAccountId,
+            businessDate = openingDate, amountCents = 100_000L,
+            note = "Apertura de prueba", createdAt = timestamp
         ))
 
         assertTrue(dao.registerCustomerOpeningBalancePayment(
@@ -1525,7 +2380,6 @@ class GestionProDaoInstrumentedTest {
         assertEquals(100_000L, bank.availableCents)
         assertEquals(4, bankRows.size)
         assertEquals(0L, bankRows.sumOf { it.impactCents })
-        assertEquals(100_000L, bankRows.first().balanceAfterCents)
         assertEquals(0L, cashRows.sumOf { it.cashImpactCents })
         assertEquals(10_000L, dao.customerAccountStatement("reversal-customer")
             .sumOf { it.debitCents - it.creditCents })
@@ -1534,36 +2388,108 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun compatibilityBankBalanceUsesAccountLedgersAndRejectsMixedCurrencies() = runBlocking {
+        val timestamp = now()
+        val dopAccount = createTestBankAccount("global-balance-dop-1", timestamp)
+        val secondDop = createTestBankAccount("global-balance-dop-2", timestamp)
+        dao.insertBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "global-balance-movement-1",
+                bankAccountId = dopAccount,
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST",
+                referenceId = "global-balance-1",
+                amountCents = 12_500L,
+                occurredAt = timestamp,
+                createdAt = timestamp
+            )
+        )
+        dao.insertBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "global-balance-movement-2",
+                bankAccountId = secondDop,
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST",
+                referenceId = "global-balance-2",
+                amountCents = 7_500L,
+                occurredAt = timestamp,
+                createdAt = timestamp
+            )
+        )
+        val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        val snapshot = dao.bankBalanceAt(end)
+        assertEquals(20_000L, snapshot.availableCents)
+
+        dao.createBankAccount(
+            BankAccountEntity(
+                id = "global-balance-usd",
+                bankName = "Banco de prueba",
+                accountName = "Cuenta USD",
+                accountNumber = "TESTUSD0001",
+                accountType = "Ahorro",
+                currency = "USD",
+                active = true,
+                createdAt = timestamp,
+                updatedAt = timestamp
+            )
+        )
+        dao.insertBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "global-balance-movement-usd",
+                bankAccountId = "global-balance-usd",
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST",
+                referenceId = "global-balance-usd",
+                amountCents = 5_000L,
+                occurredAt = timestamp,
+                createdAt = timestamp
+            )
+        )
+        assertTrue(
+            "Un saldo global escalar debe rechazar monedas distintas en lugar de sumarlas.",
+            runCatching { dao.bankBalanceAt(end) }.isFailure
+        )
+        assertEquals(
+            listOf("DOP" to 20_000L, "USD" to 5_000L),
+            aggregateBankBalancesByCurrency(dao.bankAccountBalancesAt(end))
+                .map { it.currency to it.availableCents }
+        )
+    }
+
+    @Test
     fun bankBalanceSeparatesTransferMovementsFromCash() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-balance-separates", timestamp)
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "bank-opening-test", businessDate = LocalDate.now().minusDays(1).toString(),
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "bank-opening-test", bankAccountId = bankAccountId,
+            businessDate = LocalDate.now().minusDays(1).toString(),
             amountCents = 100_000L, note = "Saldo inicial de prueba", createdAt = timestamp
         ))
-        dao.insertSale(sale("bank-sale", 30_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("bank-sale", 30_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         assertTrue(dao.registerPayment(
             "bank-sale", 25_000L, timestamp, "Cobro por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         dao.insertPurchase(PurchaseEntity(
             id = "bank-purchase", supplierId = null,
             subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
-            paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerSupplierPayment(
             "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
-        dao.insertExpense(ExpenseEntity(
+        dao.recordExpense(ExpenseEntity(
             id = "bank-expense", category = "Servicios", description = "Internet",
             amountCents = 5_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
-            note = "", createdAt = timestamp
-        ))
+            note = "", createdAt = timestamp,
+            currencyCode = "DOP"
+        ), bankAccountId)
         dao.insertSaleReturn(SaleReturnEntity(
             id = "bank-sale-refund", saleId = "bank-sale", amountCents = 2_000L,
             settlement = "refund", reason = "Reembolso de prueba", createdAt = timestamp,
             paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
         ))
+        dao.completeSaleRefund("bank-sale-refund", timestamp, "Transferencia", bankAccountId)
         dao.voidExpense("bank-expense", "Anulación de prueba", timestamp)
         assertTrue(runCatching {
             dao.voidExpense("bank-expense", "Segunda anulación", timestamp)
@@ -1572,8 +2498,8 @@ class GestionProDaoInstrumentedTest {
             id = "bank-supplier-refund", purchaseId = "bank-purchase", amountCents = 4_000L,
             settlement = "refund", reason = "Reembolso de proveedor", createdAt = timestamp,
             paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
         ))
+        dao.completePurchaseRefund("bank-supplier-refund", timestamp, "Transferencia", bankAccountId)
 
         val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
         assertTrue(bank.openingConfigured)
@@ -1586,7 +2512,6 @@ class GestionProDaoInstrumentedTest {
         )
         assertEquals(6, bankRows.size)
         assertEquals(17_000L, bankRows.sumOf { it.impactCents })
-        assertEquals(117_000L, bankRows.first().balanceAfterCents)
 
         val cash = dao.periodReport(LocalDate.now().minusDays(1).toString(), LocalDate.now().plusDays(1).toString())
         assertEquals(0L, cash.cashCollectionsCents)
@@ -1607,12 +2532,13 @@ class GestionProDaoInstrumentedTest {
             id = "combined-cash-opening", businessDate = today.minusDays(1).toString(),
             amountCents = 100_000L, note = "Caja inicial sintética", createdAt = timestamp
         ))
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "combined-bank-opening", businessDate = today.minusDays(1).toString(),
-            amountCents = 200_000L, note = "Banco inicial sintético", createdAt = timestamp
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "combined-bank-opening", bankAccountId = bankAccountId,
+            businessDate = today.minusDays(1).toString(), amountCents = 200_000L,
+            note = "Banco inicial sintético", createdAt = timestamp
         ))
 
-        dao.insertSale(sale("combined-sale", 50_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("combined-sale", 50_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         assertTrue(dao.registerPayment(
             "combined-sale", 10_000L, timestamp, "Cobro efectivo", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -1623,7 +2549,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "combined-purchase", supplierId = null,
             subtotalCents = 30_000L, discountCents = 0L, totalCents = 30_000L,
-            paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerSupplierPayment(
             "combined-purchase", 5_000L, timestamp, "Abono efectivo", paymentMethod = "Efectivo"
@@ -1635,13 +2562,14 @@ class GestionProDaoInstrumentedTest {
         dao.insertExpense(ExpenseEntity(
             id = "combined-cash-expense", category = "Prueba", description = "Gasto efectivo anulado",
             amountCents = 2_000L, occurredAt = timestamp, paymentMethod = "Efectivo",
-            note = "", createdAt = timestamp
+            note = "", createdAt = timestamp, currencyCode = "DOP"
         ))
-        dao.insertExpense(ExpenseEntity(
+        dao.recordExpense(ExpenseEntity(
             id = "combined-bank-expense", category = "Prueba", description = "Gasto transferencia",
             amountCents = 3_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
-            note = "", createdAt = timestamp
-        ))
+            note = "", createdAt = timestamp,
+            currencyCode = "DOP"
+        ), bankAccountId)
         dao.voidExpense("combined-cash-expense", "Anulación sintética", timestamp)
 
         dao.insertSaleReturn(SaleReturnEntity(
@@ -1653,9 +2581,9 @@ class GestionProDaoInstrumentedTest {
         dao.insertSaleReturn(SaleReturnEntity(
             id = "combined-sale-refund-bank", saleId = "combined-sale",
             amountCents = 6_000L, settlement = "refund", reason = "Devolución transferencia",
-            createdAt = timestamp, paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
+            createdAt = timestamp, paymentMethod = "Transferencia"
         ))
+        dao.completeSaleRefund("combined-sale-refund-bank", timestamp, "Transferencia", bankAccountId)
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "combined-supplier-refund-cash", purchaseId = "combined-purchase",
             amountCents = 3_000L, settlement = "refund", reason = "Reembolso efectivo",
@@ -1665,9 +2593,9 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "combined-supplier-refund-bank", purchaseId = "combined-purchase",
             amountCents = 4_000L, settlement = "refund", reason = "Reembolso transferencia",
-            createdAt = timestamp, paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
+            createdAt = timestamp, paymentMethod = "Transferencia"
         ))
+        dao.completePurchaseRefund("combined-supplier-refund-bank", timestamp, "Transferencia", bankAccountId)
 
         val report = dao.periodReport(start, end)
         val cashRows = dao.periodTransactionsPage(startAt, endAt, 100, 0)
@@ -1740,6 +2668,8 @@ class GestionProDaoInstrumentedTest {
             description = original.description,
             costCents = original.costCents,
             priceCents = 2_500L,
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
             leadTimeDays = original.leadTimeDays,
             safetyStockDays = original.safetyStockDays,
             updatedAt = timestamp
@@ -1829,6 +2759,8 @@ class GestionProDaoInstrumentedTest {
             description = produced.description,
             costCents = produced.costCents,
             priceCents = 2_500L,
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
             leadTimeDays = produced.leadTimeDays,
             safetyStockDays = produced.safetyStockDays,
             updatedAt = timestamp
@@ -2085,12 +3017,13 @@ class GestionProDaoInstrumentedTest {
         val today = LocalDate.now()
         dao.insertSupplier(SupplierEntity(
             id = "cash-flow-supplier", name = "Proveedor efectivo", document = null,
-            phone = "", address = "", createdAt = timestamp
+            phone = "", address = "", createdAt = timestamp, currencyCode = "DOP"
         ))
         dao.insertPurchase(PurchaseEntity(
             id = "cash-flow-purchase", supplierId = "cash-flow-supplier",
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
-            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
 
         assertTrue(dao.registerSupplierPayment(
@@ -2134,7 +3067,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.insertCustomer(CustomerEntity(
             id = "aging-customer", name = "Cliente con mora", document = null,
-            phone = "", address = "", createdAt = todayTimestamp
+            phone = "", address = "", createdAt = todayTimestamp, currencyCode = "DOP"
         ))
         dao.insertSale(sale("aging-overdue", 10_000L).copy(
             customerId = "aging-customer",
@@ -2210,6 +3143,82 @@ class GestionProDaoInstrumentedTest {
             .single { it.saleId == "aging-cutoff-sale" }
         assertEquals(4_000L, asOfPaymentDate.paidCents)
         assertEquals(6_000L, asOfPaymentDate.balanceCents)
+    }
+
+    @Test
+    fun receivablesAndPayablesAgingPreserveEachDocumentCurrencyAndUnknownHistory() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = now()
+
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-currency-customer-usd", name = "Cliente USD",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("aging-currency-sale-usd", 12_500L).copy(
+            customerId = "aging-currency-customer-usd",
+            createdAt = timestamp,
+            dueAt = today.plusDays(10).toString(),
+            currencyCode = "USD"
+        ))
+        dao.insertSale(sale("aging-currency-sale-dop", 3_000L).copy(
+            createdAt = timestamp,
+            dueAt = today.plusDays(10).toString(),
+            currencyCode = "DOP"
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-currency-customer-unknown", name = "Cliente histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L,
+            openingBalanceAt = today.minusDays(2).toString(),
+            currencyCode = null
+        ))
+
+        dao.insertSupplier(SupplierEntity(
+            id = "aging-currency-supplier-eur", name = "Proveedor EUR",
+            document = null, phone = "", address = "", createdAt = timestamp, currencyCode = "EUR"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "aging-currency-purchase-eur", supplierId = "aging-currency-supplier-eur",
+            subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
+            paidCents = 0L, balanceCents = 20_000L, status = "open",
+            createdAt = timestamp, dueAt = today.plusDays(10).toString(),
+            currencyCode = "EUR"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "aging-currency-purchase-dop", supplierId = null,
+            subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
+            paidCents = 0L, balanceCents = 4_000L, status = "open",
+            createdAt = timestamp, dueAt = today.plusDays(10).toString(),
+            currencyCode = "DOP"
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "aging-currency-supplier-unknown", name = "Proveedor histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 7_000L,
+            openingBalanceAt = today.minusDays(3).toString(),
+            currencyCode = null
+        ))
+
+        val receivables = dao.receivablesAging(today.toString())
+        assertEquals("USD", receivables.single { it.saleId == "aging-currency-sale-usd" }.currencyCode)
+        assertEquals(null, receivables.single { it.sourceType == "Saldo inicial" }.currencyCode)
+
+        val payables = dao.payablesAging(today.toString())
+        assertEquals("EUR", payables.single { it.purchaseId == "aging-currency-purchase-eur" }.currencyCode)
+        assertEquals(null, payables.single { it.sourceType == "Saldo inicial" }.currencyCode)
+
+        val usdTransactionRows = dao.periodTransactionsPage(today.toString(), today.plusDays(1).toString(), 100, 0, "USD")
+        val eurTransactionRows = dao.periodTransactionsPage(today.toString(), today.plusDays(1).toString(), 100, 0, "EUR")
+        assertEquals("USD", usdTransactionRows.single { it.referenceId == "aging-currency-sale-usd" }.currencyCode)
+        assertEquals("EUR", eurTransactionRows.single { it.referenceId == "aging-currency-purchase-eur" }.currencyCode)
+
+        val month = today.toString().take(7)
+        val monthlySales = dao.monthlySalesTotals().filter { it.month == month }.associate { it.currencyCode to it.totalCents }
+        assertEquals(12_500L, monthlySales["USD"])
+        assertEquals(3_000L, monthlySales["DOP"])
+        val monthlyPurchases = dao.monthlyPurchaseTotals().filter { it.month == month }.associate { it.currencyCode to it.totalCents }
+        assertEquals(20_000L, monthlyPurchases["EUR"])
+        assertEquals(4_000L, monthlyPurchases["DOP"])
     }
 
     @Test
@@ -2380,20 +3389,21 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "totals-opening-customer", name = "Cliente con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 12_500L, openingBalanceAt = openingDate.toString()
+            openingBalanceCents = 12_500L, openingBalanceAt = openingDate.toString(), currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "totals-opening-supplier", name = "Proveedor con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 8_750L, openingBalanceAt = openingDate.toString()
+            openingBalanceCents = 8_750L, openingBalanceAt = openingDate.toString(), currencyCode = "DOP"
         ))
         dao.insertSale(sale("totals-opening-sale", 10_000L).copy(
-            customerId = "totals-opening-customer", createdAt = timestamp
+            customerId = "totals-opening-customer", createdAt = timestamp, currencyCode = "DOP"
         ))
         dao.insertPurchase(PurchaseEntity(
             id = "totals-opening-purchase", supplierId = "totals-opening-supplier",
             subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
-            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment(
             "totals-opening-sale", 3_000L, now(), "Abono de prueba", paymentMethod = "Efectivo"
@@ -2425,12 +3435,12 @@ class GestionProDaoInstrumentedTest {
         val currentCustomer = CustomerEntity(
             id = "created-open-customer", name = "Cliente actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 2_500L, openingBalanceAt = currentDate
+            openingBalanceCents = 2_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
         )
         val currentSupplier = SupplierEntity(
             id = "created-open-supplier", name = "Proveedor actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 3_500L, openingBalanceAt = currentDate
+            openingBalanceCents = 3_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
         )
         dao.createCustomerWithOpeningBalance(currentCustomer)
         dao.createSupplierWithOpeningBalance(currentSupplier)
@@ -2505,12 +3515,12 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "existing-opening-customer", name = "Cliente", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate
+            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "existing-opening-supplier", name = "Proveedor", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate
+            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
         ))
         dao.closePeriod(closedMonth, timestamp)
 
@@ -2536,12 +3546,12 @@ class GestionProDaoInstrumentedTest {
         val debtDate = LocalDate.now().minusDays(1).toString()
         dao.insertCustomer(CustomerEntity(
             id = "unclassified-opening-customer", name = "Cliente sin clasificar",
-            document = null, phone = "", address = "", createdAt = timestamp,
+            document = null, phone = "", address = "", createdAt = timestamp, currencyCode = "DOP",
             openingBalanceCents = 2_000L, openingBalanceAt = debtDate
         ))
         dao.insertSupplier(SupplierEntity(
             id = "unclassified-opening-supplier", name = "Proveedor sin clasificar",
-            document = null, phone = "", address = "", createdAt = timestamp,
+            document = null, phone = "", address = "", createdAt = timestamp, currencyCode = "DOP",
             openingBalanceCents = 2_000L, openingBalanceAt = debtDate
         ))
         dao.insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
@@ -2579,18 +3589,19 @@ class GestionProDaoInstrumentedTest {
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-period-report-methods", timestamp)
-        dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         dao.insertPurchase(PurchaseEntity(
             id = "purchase-methods", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-            balanceCents = 10_000L, status = "open", createdAt = timestamp
+            balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp, currencyCode = "DOP"))
+        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp, currencyCode = "DOP"), bankAccountId)
 
         val start = timestamp.substring(0, 10)
         val end = LocalDate.parse(start).plusDays(1).toString()
@@ -2618,11 +3629,12 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun cashAvailableRecognizesLegacyCashPaymentMethodAliases() = runBlocking {
         val timestamp = now()
-        dao.insertSale(sale("cash-alias-sale", 5_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("cash-alias-sale", 5_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         dao.insertPurchase(PurchaseEntity(
             id = "cash-alias-purchase", supplierId = null, subtotalCents = 3_000L,
             discountCents = 0L, totalCents = 3_000L, paidCents = 0L,
-            balanceCents = 3_000L, status = "open", createdAt = timestamp
+            balanceCents = 3_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment(
             "cash-alias-sale", 2_000L, timestamp, "cash-alias-customer-payment",
@@ -2649,30 +3661,79 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun monthlyClosingSeparatesKnownCurrenciesAndExcludesUnknownHistory() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).withDayOfMonth(1).toString().take(7)
+        val start = "$month-01"
+        val end = LocalDate.parse(start).plusMonths(1).toString()
+        val closedAt = LocalDate.now().toString() + "T12:00:00"
+
+        dao.insertSale(sale("closing-currency-dop", 10_000L).copy(
+            createdAt = "$month-05T10:00:00", currencyCode = "DOP"
+        ))
+        dao.insertSale(sale("closing-currency-usd", 5_000L).copy(
+            createdAt = "$month-06T10:00:00", currencyCode = "USD"
+        ))
+        assertEquals(1, dao.periodCurrencyStatus(start, end, "DOP").knownCurrencyCount)
+        assertEquals(1, dao.periodCurrencyStatus(start, end, "USD").knownCurrencyCount)
+
+        val dopClosing = dao.closePeriod(month, "DOP", closedAt)
+        val usdClosing = dao.closePeriod(month, "USD", closedAt)
+        assertEquals(10_000L, dopClosing.salesTotalCents)
+        assertEquals(5_000L, usdClosing.salesTotalCents)
+        assertEquals("DOP", dao.periodClosingForMonth(month, "DOP")?.currencyCode)
+        assertEquals("USD", dao.periodClosingForMonth(month, "USD")?.currencyCode)
+
+        val unknownMonth = LocalDate.now().minusMonths(2).withDayOfMonth(1).toString().take(7)
+        val unknownStart = "$unknownMonth-01"
+        val unknownEnd = LocalDate.parse(unknownStart).plusMonths(1).toString()
+        dao.insertSale(sale("closing-currency-unknown", 7_500L).copy(
+            createdAt = "$unknownMonth-05T10:00:00", currencyCode = null
+        ))
+        val unknown = dao.periodCurrencyStatus(unknownStart, unknownEnd, "DOP")
+        assertEquals(0, unknown.knownCurrencyCount)
+        assertEquals(1, unknown.unknownEntries)
+        val unknownSafeClosing = dao.closePeriod(unknownMonth, "DOP", closedAt)
+        assertEquals(0L, unknownSafeClosing.salesTotalCents)
+        assertEquals(null, dao.findSale("closing-currency-unknown")?.currencyCode)
+
+        val invalidMonth = LocalDate.now().minusMonths(3).withDayOfMonth(1).toString().take(7)
+        dao.insertSale(sale("closing-currency-invalid", 2_500L).copy(
+            createdAt = "$invalidMonth-05T10:00:00", currencyCode = "ZZZ"
+        ))
+        assertTrue(
+            "El cierre debe rechazar códigos de moneda que no pertenecen a ISO 4217.",
+            runCatching { dao.closePeriod(invalidMonth, "ZZZ", closedAt) }.isFailure
+        )
+        assertEquals(null, dao.periodClosingForMonth(invalidMonth, "ZZZ"))
+    }
+
+    @Test
     fun periodClosingNetCashFlowExcludesTransfers() = runBlocking {
         val month = LocalDate.now().minusMonths(1).toString().substring(0, 7)
         val timestamp = "${month}-15T12:00:00"
         val bankAccountId = createTestBankAccount("bank-period-closing", timestamp)
         val closedAt = LocalDate.now().atTime(12, 0).toString()
 
-        dao.insertSale(sale("closing-cash-sale", 10_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("closing-cash-sale", 10_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         dao.insertPurchase(PurchaseEntity(
             id = "closing-cash-purchase", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-            balanceCents = 10_000L, status = "open", createdAt = timestamp
+            balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp, currencyCode = "DOP"))
+        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp, currencyCode = "DOP"), bankAccountId)
 
         val closing = dao.closePeriod(month, closedAt)
 
         // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
         // Transfers 3,000 + 2,000 + 700 must not affect the cash closing.
         assertEquals(500L, closing.netCashFlowCents)
+        assertEquals("DOP", closing.currencyCode)
     }
 
     @Test
@@ -2722,6 +3783,78 @@ class GestionProDaoInstrumentedTest {
 
         // Delivery is a service charge and must not inflate product gross profit.
         assertEquals(4_000L, dao.periodProfit(start, end).grossProfitCents)
+    }
+
+    @Test
+    fun dashboardSummaryKeepsReceivablesAndPayablesInsideSelectedCurrency() = runBlocking {
+        val timestamp = now()
+        val date = timestamp.substring(0, 10)
+
+        dao.insertCustomer(CustomerEntity(
+            id = "dashboard-currency-customer-dop", name = "Cliente DOP",
+            createdAt = timestamp, openingBalanceCents = 3_000L, currencyCode = "DOP"
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "dashboard-currency-customer-usd", name = "Cliente USD",
+            createdAt = timestamp, openingBalanceCents = 5_000L, currencyCode = "USD"
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "dashboard-currency-customer-unknown", name = "Cliente sin moneda",
+            createdAt = timestamp, openingBalanceCents = 7_000L, currencyCode = null
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "dashboard-currency-supplier-dop", name = "Proveedor DOP",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 2_000L, currencyCode = "DOP"
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "dashboard-currency-supplier-usd", name = "Proveedor USD",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 6_000L, currencyCode = "USD"
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "dashboard-currency-supplier-unknown", name = "Proveedor sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 9_000L, currencyCode = null
+        ))
+
+        dao.insertSale(sale("dashboard-currency-sale-dop", 10_000L).copy(
+            createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertSale(sale("dashboard-currency-sale-usd", 20_000L).copy(
+            createdAt = timestamp, currencyCode = "USD"
+        ))
+        dao.insertSale(sale("dashboard-currency-sale-unknown", 30_000L).copy(
+            createdAt = timestamp, currencyCode = null
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "dashboard-currency-purchase-dop", supplierId = null,
+            subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
+            paidCents = 0L, balanceCents = 4_000L, status = "open",
+            createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "dashboard-currency-purchase-usd", supplierId = null,
+            subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
+            paidCents = 0L, balanceCents = 8_000L, status = "open",
+            createdAt = timestamp, currencyCode = "USD"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "dashboard-currency-purchase-unknown", supplierId = null,
+            subtotalCents = 12_000L, discountCents = 0L, totalCents = 12_000L,
+            paidCents = 0L, balanceCents = 12_000L, status = "open",
+            createdAt = timestamp, currencyCode = null
+        ))
+
+        val dop = dao.dashboardSummary(date, "DOP")
+        assertEquals(10_000L, dop.salesTodayCents)
+        assertEquals(13_000L, dop.receivablesCents)
+        assertEquals(6_000L, dop.payablesCents)
+
+        val usd = dao.dashboardSummary(date, "USD")
+        assertEquals(20_000L, usd.salesTodayCents)
+        assertEquals(25_000L, usd.receivablesCents)
+        assertEquals(14_000L, usd.payablesCents)
     }
 
     @Test
@@ -2828,7 +3961,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "same-time-purchase", null, 4_000L, 0L, 4_000L,
                 0L, 4_000L, "open", sameTimestamp
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "same-time-purchase-line", "same-time-purchase", "product-1",
                 "Producto de prueba", 1_000L, 4_000L, 4_000L
@@ -2867,7 +4000,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "ledger-reconcile-purchase", null, 4_000L, 0L, 4_000L,
                 0L, 4_000L, "open", adjustmentAt
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "ledger-reconcile-purchase-line", "ledger-reconcile-purchase", "product-1",
                 "Producto de prueba", 1_000L, 4_000L, 4_000L
@@ -3049,6 +4182,74 @@ class GestionProDaoInstrumentedTest {
         assertEquals(4_100L, supplierFirst.first().totalDebitsCents)
         assertEquals(4_100L, supplierFirst.first().balanceAfterCents)
         assertEquals(1_100L, supplierSecond.first().balanceAfterCents)
+    }
+
+    @Test
+    fun customerAndSupplierStatementPagesReverseTheExactChronologicalTieBreak() = runBlocking {
+        val timestamp = "2026-03-10T10:00:00"
+        val customerId = "statement-tie-customer"
+        val supplierId = "statement-tie-supplier"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId, name = "Cliente empate", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = supplierId, name = "Proveedor empate", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+
+        val saleId = "statement-tie-sale"
+        dao.insertSale(sale(saleId, 1_000L).copy(
+            customerId = customerId, createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            saleId, 200L, timestamp, "Abono con misma fecha",
+            externalReference = "statement-tie-customer-payment"
+        ) is PaymentValidation.Accepted)
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "statement-tie-sale-return", saleId = saleId,
+            amountCents = 100L, settlement = "credit",
+            reason = "Devolución a crédito", createdAt = timestamp
+        ))
+
+        val purchaseId = "statement-tie-purchase"
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId, supplierId = supplierId,
+            subtotalCents = 1_000L, discountCents = 0L, totalCents = 1_000L,
+            paidCents = 0L, balanceCents = 1_000L, status = "open",
+            createdAt = timestamp
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            purchaseId, 200L, timestamp, "Pago con misma fecha",
+            externalReference = "statement-tie-supplier-payment"
+        ) is PaymentValidation.Accepted)
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "statement-tie-purchase-return", purchaseId = purchaseId,
+            amountCents = 100L, settlement = "credit",
+            reason = "Devolución a crédito", createdAt = timestamp
+        ))
+
+        val customerAll = dao.customerAccountStatementPage(customerId, 10, 0)
+        val supplierAll = dao.supplierAccountStatementPage(supplierId, 10, 0)
+        assertEquals(
+            listOf("Devolución a crédito", "Abono", "Venta"),
+            customerAll.map { it.operationType }
+        )
+        assertEquals(
+            listOf("Devolución a crédito", "Pago", "Compra"),
+            supplierAll.map { it.operationType }
+        )
+        assertEquals(listOf(700L, 800L, 1_000L), customerAll.map { it.balanceAfterCents })
+        assertEquals(listOf(700L, 800L, 1_000L), supplierAll.map { it.balanceAfterCents })
+
+        val customerPages = dao.customerAccountStatementPage(customerId, 2, 0) +
+            dao.customerAccountStatementPage(customerId, 2, 2)
+        val supplierPages = dao.supplierAccountStatementPage(supplierId, 2, 0) +
+            dao.supplierAccountStatementPage(supplierId, 2, 2)
+        assertEquals(customerAll.map { it.referenceId }, customerPages.map { it.referenceId })
+        assertEquals(supplierAll.map { it.referenceId }, supplierPages.map { it.referenceId })
+        assertEquals(3, customerPages.map { it.referenceId }.distinct().size)
+        assertEquals(3, supplierPages.map { it.referenceId }.distinct().size)
     }
 
     @Test
@@ -3337,11 +4538,26 @@ class GestionProDaoInstrumentedTest {
             ))
         )
 
+        // A pending refund is not a cash-flow event. Keep a completed legacy
+        // refund with an unclassified method to verify the separate bucket.
+        val completedAt = now()
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "sale-unclassified-refund-completed",
+            saleId = "sale-unclassified-refund",
+            amountCents = 1_500L,
+            settlement = "refund",
+            reason = "Reembolso histórico sin clasificar",
+            createdAt = completedAt,
+            paymentMethod = "Cheque",
+            refundStatus = "completed",
+            refundCompletedAt = completedAt
+        ))
+
         val report = dao.periodReport(monthStart(), nextMonthStart())
-        assertEquals(2_500L, report.refundsCents)
+        assertEquals(4_000L, report.refundsCents)
         assertEquals(0L, report.cashRefundsCents)
         assertEquals(0L, report.nonCashRefundsCents)
-        assertEquals(2_500L, report.unclassifiedRefundsCents)
+        assertEquals(1_500L, report.unclassifiedRefundsCents)
         val row = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 50, 0)
             .single { it.referenceId == "sale-unclassified-refund-return" }
         assertEquals(0L, row.cashImpactCents)
@@ -3372,6 +4588,18 @@ class GestionProDaoInstrumentedTest {
         )
         val refundCompletedAt = now()
         dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("ALTERED_SALE_REFUND", "sale-refund:return-refund-transfer")
+        )
+        assertTrue("Un reintento debe rechazar un tipo de movimiento de reembolso alterado.", runCatching {
+            dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("SALE_REFUND", "sale-refund:return-refund-transfer")
+        )
         dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
         assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
             dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", otherBankAccountId)
@@ -3422,12 +4650,12 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "purchase-bank-refund"
         val returnId = "purchase-bank-refund-return"
         val lineId = "purchase-bank-refund-line"
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 id = purchaseId, supplierId = null, subtotalCents = 10_000L,
                 discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-                balanceCents = 10_000L, status = "open", createdAt = timestamp
+                balanceCents = 10_000L, status = "open", createdAt = timestamp, currencyCode = "DOP"
             ),
             listOf(PurchaseLineEntity(
                 id = lineId, purchaseId = purchaseId, productId = "product-1",
@@ -3453,6 +4681,18 @@ class GestionProDaoInstrumentedTest {
         )
         val completedAt = now()
         dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("ALTERED_PURCHASE_REFUND", "purchase-refund:$returnId")
+        )
+        assertTrue("Un reintento debe rechazar un tipo de movimiento de reembolso alterado.", runCatching {
+            dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("PURCHASE_REFUND", "purchase-refund:$returnId")
+        )
         dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
         assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
             dao.completePurchaseRefund(returnId, completedAt, "Transferencia", otherBankAccountId)
@@ -3481,7 +4721,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "purchase-after-sale", null, 4_500L, 0L, 4_500L,
                 0L, 4_500L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-after-sale-line", "purchase-after-sale", "product-1",
                 "Producto de prueba", 500L, 9_000L, 4_500L
@@ -3554,7 +4794,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 purchaseId, null, 8_000L, 0L, 8_000L,
                 0L, 8_000L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-line-archived-product", purchaseId, "product-1",
                 "Producto de prueba", 1_000L, 8_000L, 8_000L
@@ -3593,7 +4833,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "purchase-return-average", null, 8_000L, 0L, 8_000L,
                 0L, 8_000L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-return-average-line", "purchase-return-average", "product-1",
                 "Producto de prueba", 1_000L, 8_000L, 8_000L
@@ -3646,7 +4886,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 purchaseId, null, 200L, 0L, 200L, 0L, 200L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cancel-once-line", purchaseId, "product-1",
                 "Producto de prueba", 1_000L, 200L, 200L
@@ -3726,6 +4966,8 @@ class GestionProDaoInstrumentedTest {
             description = "Costo corregido manualmente",
             costCents = 7_500L,
             priceCents = 10_000L,
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
             leadTimeDays = 7,
             safetyStockDays = 7,
             updatedAt = now()
@@ -3749,7 +4991,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 0L))
 
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-first", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity("purchase-cost-first", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-line-first", "purchase-cost-first", "product-1",
                 "Producto de prueba", 1_000L, 10_000L, 10_000L
@@ -3759,7 +5001,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
 
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-second", null, 18_000L, 6_000L, 12_000L, 0L, 12_000L, "open", now()),
+            PurchaseEntity("purchase-cost-second", null, 18_000L, 6_000L, 12_000L, 0L, 12_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-line-second", "purchase-cost-second", "product-1",
                 "Producto de prueba", 3_000L, 6_000L, 18_000L
@@ -3793,7 +5035,7 @@ class GestionProDaoInstrumentedTest {
     fun firstPurchaseEstablishesCostForExistingStockWithUnknownValue() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-unknown-opening", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-cost-unknown-opening", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-unknown-opening-line", "purchase-cost-unknown-opening", "product-1",
                 "Producto de prueba", 1_000L, 5_000L, 5_000L
@@ -3826,7 +5068,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierPaymentsUpdatePayableAndKeepPaymentHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-payment", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-payment", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-payment-line", "purchase-payment", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
 
@@ -3843,7 +5085,7 @@ class GestionProDaoInstrumentedTest {
     fun unpaidPurchaseCanBeCancelledAndStockLedgerIsReversed() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-cancel-line", "purchase-cancel", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
 
@@ -3858,7 +5100,7 @@ class GestionProDaoInstrumentedTest {
     fun cancellingPurchaseRestoresThePreviousWeightedAverageCost() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-cancel", null, 200L, 0L, 200L, 0L, 200L, "open", now()),
+            PurchaseEntity("purchase-cost-cancel", null, 200L, 0L, 200L, 0L, 200L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-cancel-line", "purchase-cost-cancel", "product-1",
                 "Producto de prueba", 1_000L, 200L, 200L
@@ -3880,7 +5122,7 @@ class GestionProDaoInstrumentedTest {
     fun purchaseCancellationIsRejectedWhenLaterStockMovementsExist() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-later", null, 200L, 0L, 200L, 0L, 200L, "open", now()),
+            PurchaseEntity("purchase-cost-later", null, 200L, 0L, 200L, 0L, 200L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-later-line", "purchase-cost-later", "product-1",
                 "Producto de prueba", 1_000L, 200L, 200L
@@ -3900,7 +5142,7 @@ class GestionProDaoInstrumentedTest {
     fun purchaseCancellationIsRejectedAfterPurchasedStockHasBeenSold() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-1", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-1", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-line-1", "purchase-1", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.createSaleWithLines(sale("sale-from-purchase", 10_000L), listOf(saleLine("sale-from-purchase")))
@@ -3916,7 +5158,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierReturnReducesStockAndPayableInOneTransaction() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-credit", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-credit", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-line-credit", "purchase-return-credit", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
 
@@ -3940,7 +5182,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(
             product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
-        val sale = SaleEntity("sale-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now())
+        val sale = SaleEntity("sale-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP")
         val first = saleLine("sale-multi-return")
         val second = SaleLineEntity(
             "line-sale-multi-return-2", sale.id, "product-2", "Segundo producto",
@@ -3970,7 +5212,7 @@ class GestionProDaoInstrumentedTest {
             product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity("purchase-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity("purchase-multi-line-1", "purchase-multi-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L),
                 PurchaseLineEntity("purchase-multi-line-2", "purchase-multi-return", "product-2", "Segundo producto", 1_000L, 5_000L, 5_000L)
@@ -4022,7 +5264,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(product(stock = 0L))
         val purchaseId = "purchase-return-retry"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity(
                     "line-$purchaseId", purchaseId, "product-1", "Producto de prueba",
@@ -4055,7 +5297,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(
             product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
-        val sale = SaleEntity("sale-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
+        val sale = SaleEntity("sale-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now(), currencyCode = "DOP")
         val first = saleLine("sale-discount-return").copy(
             unitPriceCents = 5_000L,
             lineTotalCents = 5_000L
@@ -4090,7 +5332,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(
             product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
-        val purchase = PurchaseEntity("purchase-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
+        val purchase = PurchaseEntity("purchase-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now(), currencyCode = "DOP")
         val first = PurchaseLineEntity("purchase-discount-return-line-1", purchase.id, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L)
         val second = PurchaseLineEntity("purchase-discount-return-line-2", purchase.id, "product-2", "Segundo producto", 1_000L, 5_000L, 5_000L)
         dao.createPurchaseWithLines(purchase, listOf(first, second))
@@ -4116,7 +5358,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun consecutivePartialReturnsAllocateRoundedCentsWithoutExceedingOriginalNetTotal() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCents = 1L))
-        val sale = SaleEntity("sale-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
+        val sale = SaleEntity("sale-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now(), currencyCode = "DOP")
         val saleLine = SaleLineEntity(
             "sale-rounding-line", sale.id, "product-1", "Producto de prueba",
             2_000L, 3L, 6L, 1L, true
@@ -4134,7 +5376,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(0L, dao.saleById(sale.id)!!.totalCents)
 
         dao.createProductWithOpeningStock(product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto de compra"))
-        val purchase = PurchaseEntity("purchase-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
+        val purchase = PurchaseEntity("purchase-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now(), currencyCode = "DOP")
         val purchaseLine = PurchaseLineEntity(
             "purchase-rounding-line", purchase.id, "product-2", "Producto de compra",
             2_000L, 3L, 6L
@@ -4156,7 +5398,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-refund", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-refund", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-line-refund", "purchase-return-refund", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.registerSupplierPayment("purchase-return-refund", 2_500L, now(), "Pago parcial")
@@ -4181,7 +5423,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierReturnCannotRemoveUnitsAlreadySoldOrAlterPayable() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-no-stock", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-no-stock", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-no-stock-line", "purchase-return-no-stock", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.adjustStock("product-1", -1_000L, "Unidades ya vendidas", now(), "test-adjustment-2269")
@@ -4204,7 +5446,7 @@ class GestionProDaoInstrumentedTest {
     fun purchaseWithReturnCannotBeCancelledAndEraseItsReturnHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-line-cancel", "purchase-return-cancel", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.createPurchaseReturn(
@@ -4221,11 +5463,11 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun unclassifiedSupplierRefundIsExcludedFromCashFlow() = runBlocking {
+    fun validSupplierReturnsReducePurchasesEvenWithoutDetailLines() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         val timestamp = now()
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-report-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity("purchase-report-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-report-return-line", "purchase-report-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.registerSupplierPayment("purchase-report-return", 5_000L, timestamp, "Pago completo")
@@ -4234,12 +5476,50 @@ class GestionProDaoInstrumentedTest {
             listOf(PurchaseReturnLineEntity("purchase-report-return-line-1", "purchase-report-return-1", "purchase-report-return-line", "product-1", 500L, 2_500L))
         )
 
+        // A pending refund is not a cash-flow event. Preserve coverage for a
+        // completed legacy refund whose payment method is not classified.
+        val completedAt = now()
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "purchase-report-return-completed",
+            purchaseId = "purchase-report-return",
+            amountCents = 1_500L,
+            settlement = "refund",
+            reason = "Reembolso histórico sin clasificar",
+            createdAt = completedAt,
+            paymentMethod = "Cheque",
+            refundStatus = "completed",
+            refundCompletedAt = completedAt
+        ))
+
+        // Invalid legacy headers are ignored: zero amount or unsupported settlement.
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "purchase-report-return-zero",
+            purchaseId = "purchase-report-return",
+            amountCents = 0L,
+            settlement = "refund",
+            reason = "Registro incompleto sin importe",
+            createdAt = timestamp
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "purchase-report-return-invalid-settlement",
+            purchaseId = "purchase-report-return",
+            amountCents = 900L,
+            settlement = "voided",
+            reason = "Estado no reconocido",
+            createdAt = timestamp
+        ))
+
         val report = dao.periodReport(monthStart(), nextMonthStart())
 
-        assertEquals(2_500L, report.purchasesCents)
+        assertEquals(1_000L, report.purchasesCents)
+        assertEquals(
+            "Las devoluciones válidas reducen compras aunque el histórico no tenga líneas; encabezados incompletos o con liquidación no reconocida se excluyen.",
+            1_000L,
+            dao.monthlyPurchaseTotals().single { it.month == timestamp.take(7) }.totalCents
+        )
         assertEquals(5_000L, report.supplierPaymentsCents)
-        assertEquals(2_500L, report.supplierRefundsCents)
-        assertEquals(2_500L, report.unclassifiedSupplierRefundsCents)
+        assertEquals(4_000L, report.supplierRefundsCents)
+        assertEquals(1_500L, report.unclassifiedSupplierRefundsCents)
         assertEquals(0L, report.cashSupplierRefundsCents)
         assertEquals(0L, com.gestiopro.app.domain.calculateNetCashFlowCents(
             report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
@@ -4248,7 +5528,7 @@ class GestionProDaoInstrumentedTest {
         val firstPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 0)
         val secondPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 2)
         val operations = firstPage + secondPage
-        assertEquals(3, operations.size)
+        assertEquals(4, operations.size)
         assertTrue(operations.any { it.operationType == "Compra" })
         assertTrue(operations.any { it.operationType == "Pago a proveedor" })
         assertTrue(operations.any { it.operationType == "Devolución a proveedor" })
@@ -4286,7 +5566,7 @@ class GestionProDaoInstrumentedTest {
         )
         dao.registerPayment("sale-period-balance", 3_000L, periodTimestamp, "Abono del período")
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-period-balance", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", periodTimestamp),
+            PurchaseEntity("purchase-period-balance", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", periodTimestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-period-balance-line", "purchase-period-balance", "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L))
         )
         dao.registerSupplierPayment("purchase-period-balance", 2_000L, periodTimestamp, "Abono del período")
@@ -4299,7 +5579,7 @@ class GestionProDaoInstrumentedTest {
             listOf(saleLine("sale-after-period"))
         )
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-after-period", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now()),
+            PurchaseEntity("purchase-after-period", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-after-period-line", "purchase-after-period", "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L))
         )
 
@@ -4347,7 +5627,7 @@ class GestionProDaoInstrumentedTest {
 
         val returnedPurchase = PurchaseEntity(
             "monthly-purchase-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", originalAt
-        )
+        , currencyCode = "DOP")
         val returnedPurchaseLine = PurchaseLineEntity(
             "monthly-purchase-return-line", returnedPurchase.id, "product-1", "Producto de prueba",
             1_000L, 10_000L, 10_000L
@@ -4378,7 +5658,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 cancelledPurchaseId, null, 9_000L, 0L, 9_000L, 0L, 9_000L, "open", originalAt
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "monthly-purchase-cancel-line", cancelledPurchaseId,
                 "monthly-purchase-cancel-product", "Producto compra anulada",
@@ -4406,9 +5686,9 @@ class GestionProDaoInstrumentedTest {
     fun monthlyClosingSnapshotsNetSupplierReturnsAndRefundCashFlow() = runBlocking {
         val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val timestamp = month.plusDays(5).atTime(10, 0).toString()
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-closing-return-line", "purchase-closing-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.registerSupplierPayment("purchase-closing-return", 5_000L, timestamp, "Pago completo", paymentMethod = "Efectivo")
@@ -4423,6 +5703,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_500L, closing.purchasesTotalCents)
         assertEquals(2_500L, closing.supplierRefundsCents)
         assertEquals(-2_500L, closing.netCashFlowCents)
+        assertEquals("DOP", closing.currencyCode)
     }
 
     @Test
@@ -4443,13 +5724,15 @@ class GestionProDaoInstrumentedTest {
             occurredAt = originalAt,
             paymentMethod = "Efectivo",
             note = "",
-            createdAt = originalAt
+            createdAt = originalAt,
+            currencyCode = "DOP"
         ))
         val closing = dao.closePeriod(originalMonthKey, cancellationAt)
 
         dao.voidExpense("expense-cross-period-void", "Anulación posterior", cancellationAt)
 
         assertEquals(2_500L, closing.expensesTotalCents)
+        assertEquals("DOP", closing.currencyCode)
         assertEquals(2_500L, dao.periodReport(originalStart, cancellationStart).expensesCents)
         assertEquals(-2_500L, dao.periodReport(cancellationStart, nextMonthStart).expensesCents)
         val rows = dao.periodTransactionsPage(cancellationStart, nextMonthStart, 50, 0)
@@ -4518,7 +5801,7 @@ class GestionProDaoInstrumentedTest {
         )
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(
-            sale("cash-opening-sale", 5_000L),
+            sale("cash-opening-sale", 5_000L).copy(currencyCode = "DOP"),
             listOf(saleLine("cash-opening-sale").copy(lineTotalCents = 5_000L, unitPriceCents = 5_000L))
         )
         assertTrue(dao.registerPayment(
@@ -4527,7 +5810,7 @@ class GestionProDaoInstrumentedTest {
         ) is PaymentValidation.Accepted)
 
         dao.createSaleWithLines(
-            sale("cash-opening-transfer-sale", 2_000L),
+            sale("cash-opening-transfer-sale", 2_000L).copy(currencyCode = "DOP"),
             listOf(saleLine("cash-opening-transfer-sale").copy(lineTotalCents = 2_000L, unitPriceCents = 2_000L))
         )
         assertTrue(dao.registerPayment(
@@ -4537,7 +5820,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.recordExpense(ExpenseEntity(
             "cash-opening-expense", "Operativo", "Gasto efectivo", 1_000L,
-            now(), "Efectivo", "", now()
+            now(), "Efectivo", "", now(), currencyCode = "DOP"
         ))
 
         var report = dao.periodReport(monthStart(), nextMonthStart())
@@ -4948,7 +6231,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(40, cursor.getInt(0))
+                assertEquals(46, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -5055,9 +6338,9 @@ class GestionProDaoInstrumentedTest {
         val nextMonthStart = currentDate.plusMonths(1).toString()
         val openingAt = now()
 
-        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createSaleWithLines(
-            sale("cross-period-cash-sale", 10_000L).copy(createdAt = originalAt),
+            sale("cross-period-cash-sale", 10_000L).copy(createdAt = originalAt, currencyCode = "DOP"),
             listOf(saleLine("cross-period-cash-sale"))
         )
         assertTrue(
@@ -5069,7 +6352,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 "cross-period-cash-purchase", null, 8_000L, 0L, 8_000L,
-                0L, 8_000L, "open", originalAt
+                0L, 8_000L, "open", originalAt, currencyCode = "DOP"
             ),
             listOf(PurchaseLineEntity(
                 "cross-period-cash-purchase-line", "cross-period-cash-purchase",
@@ -5147,9 +6430,9 @@ class GestionProDaoInstrumentedTest {
         val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
         val cancellationAt = now()
 
-        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createSaleWithLines(
-            sale("sale-after-period-close", 10_000L).copy(createdAt = originalAt),
+            sale("sale-after-period-close", 10_000L).copy(createdAt = originalAt, currencyCode = "DOP"),
             listOf(saleLine("sale-after-period-close"))
         )
 
@@ -5203,7 +6486,7 @@ class GestionProDaoInstrumentedTest {
         val sale = SaleEntity(
             "sale-duplicate-product-lines", null, 12_000L, 0L, 12_000L,
             0L, 12_000L, "open", now()
-        )
+        , currencyCode = "DOP")
         val lines = listOf(
             SaleLineEntity(
                 "sale-duplicate-product-line-1", sale.id, "product-1",
@@ -5307,7 +6590,7 @@ class GestionProDaoInstrumentedTest {
             1_000L, 10_000L, 10_000L, 5_000L, true
         )
         dao.createSaleWithLines(
-            SaleEntity(saleId, null, 20_000L, 0L, 20_000L, 0L, 20_000L, "open", now()),
+            SaleEntity(saleId, null, 20_000L, 0L, 20_000L, 0L, 20_000L, "open", now(), currencyCode = "DOP"),
             listOf(first, second)
         )
 
@@ -5351,7 +6634,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp
-            ),
+            , currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity(
                     "purchase-return-stock-line-1", purchaseId, "product-1",
@@ -5427,7 +6710,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "purchase-operation-idempotent"
         val purchase = PurchaseEntity(
             purchaseId, null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now()
-        )
+        , currencyCode = "DOP")
         val lines = listOf(PurchaseLineEntity(
             "purchase-operation-line", purchaseId, "product-1", "Producto de prueba",
             1_000L, 8_000L, 8_000L
@@ -5453,7 +6736,7 @@ class GestionProDaoInstrumentedTest {
     fun duplicateSupplierPaymentExternalReferenceCannotApplyPaymentTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-supplier-idempotent", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity("purchase-supplier-idempotent", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-supplier-idempotent-line", "purchase-supplier-idempotent",
                 "product-1", "Producto de prueba", 1_000L, 10_000L, 10_000L
@@ -5538,6 +6821,17 @@ class GestionProDaoInstrumentedTest {
         assertTrue("El reintento exacto de reversión debe ser idempotente.", dao.reverseSalePayment(
             original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Cobro aplicado por error"
         ))
+        val originalBankMovement = dao.bankAccountMovementByReference(
+            "SALE_PAYMENT", original.id, "SALE_PAYMENT"
+        )
+        val reversalBankMovement = dao.bankAccountMovementByReference(
+            "SALE_PAYMENT_REVERSAL", original.id, "SALE_PAYMENT_REVERSAL"
+        )
+        assertTrue("El cobro bancario original debe conservar su movimiento.", originalBankMovement != null)
+        assertTrue("La reversión del cobro debe quedar en el ledger.", reversalBankMovement != null)
+        assertEquals(originalBankMovement!!.bankAccountId, reversalBankMovement!!.bankAccountId)
+        assertEquals(-originalBankMovement.amountCents, reversalBankMovement.amountCents)
+        assertEquals(originalBankMovement.id, reversalBankMovement.reversalOfMovementId)
         val mismatchedReversal = runCatching {
             dao.reverseSalePayment(original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Motivo diferente")
         }
@@ -5645,6 +6939,254 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productPersistsIndependentValidatedCostAndPriceCurrencies() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val product = product(stock = 0L).copy(
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "USD"
+            )
+            dao.createProductWithOpeningStock(product)
+            val saved = dao.findProduct(product.id)!!
+            assertEquals("DOP", saved.costCurrencyCode)
+            assertEquals("USD", saved.priceCurrencyCode)
+            dao.updateProductDetails(
+                productId = product.id,
+                sku = product.sku,
+                name = product.name,
+                description = product.description,
+                costCents = product.costCents,
+                priceCents = product.priceCents,
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "EUR",
+                leadTimeDays = product.leadTimeDays,
+                safetyStockDays = product.safetyStockDays,
+                updatedAt = now()
+            )
+            assertEquals("EUR", dao.findProduct(product.id)!!.priceCurrencyCode)
+
+            val invalidCurrency = runCatching {
+                dao.createProductWithOpeningStock(
+                    product(stock = 0L).copy(id = "invalid-product-currency", costCurrencyCode = "DOP", priceCurrencyCode = "ZZZ")
+                )
+            }
+            assertTrue("La moneda inválida de precio debe rechazarse.", invalidCurrency.isFailure)
+
+            val partialCurrency = runCatching {
+                dao.createProductWithOpeningStock(
+                    product(stock = 0L).copy(id = "partial-product-currency", costCurrencyCode = "DOP")
+                )
+            }
+            assertTrue("No se debe guardar costo identificado con precio sin moneda.", partialCurrency.isFailure)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun productionHistoryPreventsChangingProductCostCurrency() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(stock = 2_000L).copy(
+            id = "production-currency-immutable-ingredient",
+            sku = "PROD-CURRENCY-ING",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        val output = product(stock = 0L).copy(
+            id = "production-currency-immutable-output",
+            sku = "PROD-CURRENCY-OUT",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+        dao.createProductWithOpeningStock(output)
+        val batch = ProductionBatchEntity(
+            id = "production-currency-immutable-batch",
+            operationId = "production-currency-immutable-operation",
+            productId = output.id,
+            quantityMilliUnits = 1_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "Protección de moneda histórica",
+            createdAt = timestamp
+        )
+        val consumption = ProductionConsumptionEntity(
+            id = "production-currency-immutable-consumption",
+            batchId = batch.id,
+            productId = ingredient.id,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = 0L,
+            totalCostCents = 0L
+        )
+        dao.registerProductionBatch(batch, listOf(consumption))
+
+        val produced = dao.findProduct(output.id)!!
+        val outputCurrencyChange = runCatching {
+            dao.updateProductDetails(
+                productId = produced.id,
+                sku = produced.sku,
+                name = produced.name,
+                description = produced.description,
+                costCents = produced.costCents,
+                priceCents = produced.priceCents,
+                costCurrencyCode = "USD",
+                priceCurrencyCode = "USD",
+                leadTimeDays = produced.leadTimeDays,
+                safetyStockDays = produced.safetyStockDays,
+                updatedAt = timestamp
+            )
+        }
+        assertTrue("El producto terminado no puede cambiar moneda tras registrar producción.", outputCurrencyChange.isFailure)
+        val savedIngredient = dao.findProduct(ingredient.id)!!
+        val ingredientCurrencyChange = runCatching {
+            dao.updateProductDetails(
+                productId = savedIngredient.id,
+                sku = savedIngredient.sku,
+                name = savedIngredient.name,
+                description = savedIngredient.description,
+                costCents = savedIngredient.costCents,
+                priceCents = savedIngredient.priceCents,
+                costCurrencyCode = "USD",
+                priceCurrencyCode = "USD",
+                leadTimeDays = savedIngredient.leadTimeDays,
+                safetyStockDays = savedIngredient.safetyStockDays,
+                updatedAt = timestamp
+            )
+        }
+        assertTrue("El ingrediente no puede cambiar moneda tras quedar vinculado a producción.", ingredientCurrencyChange.isFailure)
+        assertEquals("DOP", dao.findProduct(output.id)?.costCurrencyCode)
+        assertEquals("DOP", dao.findProduct(ingredient.id)?.costCurrencyCode)
+    }
+
+    @Test
+    fun productionRetryRejectsAlteredCurrencySnapshot() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(stock = 2_000L).copy(
+            id = "production-currency-retry-ingredient",
+            sku = "PROD-CURRENCY-RETRY-ING",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        val output = product(stock = 0L).copy(
+            id = "production-currency-retry-output",
+            sku = "PROD-CURRENCY-RETRY-OUT",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+        dao.createProductWithOpeningStock(output)
+        val batch = ProductionBatchEntity(
+            id = "production-currency-retry-batch",
+            operationId = "production-currency-retry-operation",
+            productId = output.id,
+            quantityMilliUnits = 1_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "Validación del snapshot en reintento",
+            createdAt = timestamp
+        )
+        val consumption = ProductionConsumptionEntity(
+            id = "production-currency-retry-consumption",
+            batchId = batch.id,
+            productId = ingredient.id,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = 0L,
+            totalCostCents = 0L
+        )
+        dao.registerProductionBatch(batch, listOf(consumption))
+        // registerProductionBatch normalizes recipe rows with generated IDs; mutate
+        // the persisted row rather than the caller's pre-normalized input ID.
+        val persistedConsumptionId = dao.productionConsumptionsForBatch(batch.id).single().id
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE production_consumptions SET costCurrencyCode = 'USD' WHERE id = ?",
+            arrayOf<Any>(persistedConsumptionId)
+        )
+        assertEquals(
+            "La alteración SQL debe quedar persistida antes de probar el reintento.",
+            "USD",
+            dao.productionConsumptionsForBatch(batch.id).single().costCurrencyCode
+        )
+        assertTrue(
+            "Un reintento debe rechazar un snapshot de consumo cuya moneda fue alterada.",
+            runCatching { dao.registerProductionBatch(batch, listOf(consumption)) }.isFailure
+        )
+        assertEquals(1, dao.productionBatchCount())
+        assertEquals(1_000L, dao.findProduct(output.id)?.stockMilliUnits)
+    }
+
+    @Test
+    fun salesAndPurchasesRejectProductCurrencyMismatchWithoutConversion() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val product = product(stock = 1_000L).copy(
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "USD"
+            )
+            dao.createProductWithOpeningStock(product)
+
+            val saleId = "sale-product-currency-mismatch"
+            val sale = sale(saleId, product.priceCents).copy(
+                currencyCode = "USD",
+                createdAt = now()
+            )
+            val line = saleLine(saleId).copy(
+                productId = product.id,
+                unitPriceCents = product.priceCents,
+                lineTotalCents = product.priceCents
+            )
+            assertTrue(
+                "No se debe calcular margen de una venta USD con costo de producto DOP.",
+                runCatching { dao.createSaleWithLines(sale, listOf(line)) }.isFailure
+            )
+
+            val purchase = PurchaseEntity(
+                id = "purchase-product-currency-mismatch",
+                supplierId = null,
+                subtotalCents = 2_000L,
+                discountCents = 0L,
+                totalCents = 2_000L,
+                paidCents = 0L,
+                balanceCents = 2_000L,
+                status = "open",
+                createdAt = now(),
+                currencyCode = "USD"
+            )
+            val purchaseLine = PurchaseLineEntity(
+                id = "purchase-product-currency-mismatch-line",
+                purchaseId = purchase.id,
+                productId = product.id,
+                description = product.name,
+                quantityMilliUnits = 1_000L,
+                unitCostCents = 2_000L,
+                lineTotalCents = 2_000L
+            )
+            assertTrue(
+                "No se debe promediar un costo DOP con una compra USD.",
+                runCatching { dao.createPurchaseWithLines(purchase, listOf(purchaseLine)) }.isFailure
+            )
+            assertEquals(1_000L, dao.findProduct(product.id)!!.stockMilliUnits)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = isolatedTestContext()
         val backupPassword = "123456".toCharArray()
@@ -5654,13 +7196,30 @@ class GestionProDaoInstrumentedTest {
         try {
             var persistent = GestionProDatabase.getInstance(context)
             val persistentDao = persistent.gestionProDao()
-            persistentDao.createProductWithOpeningStock(product(stock = 1_000L))
             persistentDao.createProductWithOpeningStock(
-                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución")
+                product(stock = 1_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "USD")
             )
+            persistentDao.createProductWithOpeningStock(
+                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución", costCurrencyCode = "DOP", priceCurrencyCode = "DOP")
+            )
+            persistentDao.createProductWithOpeningStock(
+                product(stock = 0L).copy(id = "product-3", sku = "SKU-3", name = "Producto histórico sin moneda", costCurrencyCode = null, priceCurrencyCode = null)
+            )
+            persistentDao.insertPeriodClosing(PeriodClosingEntity(
+                id = "backup-closing-usd", month = "2026-10",
+                salesTotalCents = 12_500L, collectionsCents = 10_000L, receivablesCents = 2_500L,
+                purchasesTotalCents = 0L, supplierPaymentsCents = 0L, payablesCents = 0L,
+                grossProfitCents = 5_000L, closedAt = now(), currencyCode = "USD"
+            ))
+            persistentDao.insertPeriodClosing(PeriodClosingEntity(
+                id = "backup-closing-unknown", month = "2026-09",
+                salesTotalCents = 7_500L, collectionsCents = 7_500L, receivablesCents = 0L,
+                purchasesTotalCents = 0L, supplierPaymentsCents = 0L, payablesCents = 0L,
+                grossProfitCents = 0L, closedAt = now(), currencyCode = null
+            ))
             persistentDao.insertSupplier(SupplierEntity("backup-supplier", "Proveedor respaldo", null, "", "", now()))
             persistentDao.createPurchaseWithLines(
-                PurchaseEntity("backup-purchase", "backup-supplier", 2_000L, 0L, 2_000L, 0L, 2_000L, "open", now()),
+                PurchaseEntity("backup-purchase", "backup-supplier", 2_000L, 0L, 2_000L, 0L, 2_000L, "open", now(), currencyCode = "DOP"),
                 listOf(PurchaseLineEntity("backup-purchase-line", "backup-purchase", "product-2", "Producto con devolución", 1_000L, 2_000L, 2_000L))
             )
             persistentDao.createPurchaseReturn(
@@ -5696,8 +7255,23 @@ class GestionProDaoInstrumentedTest {
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
-            assertEquals(1_000L, restored.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
-            assertEquals(500L, restored.gestionProDao().findProduct("product-2")!!.stockMilliUnits)
+            val restoredFirstProduct = restored.gestionProDao().findProduct("product-1")!!
+            assertEquals(1_000L, restoredFirstProduct.stockMilliUnits)
+            assertEquals("DOP", restoredFirstProduct.costCurrencyCode)
+            assertEquals("USD", restoredFirstProduct.priceCurrencyCode)
+            val restoredPurchaseProduct = restored.gestionProDao().findProduct("product-2")!!
+            assertEquals(500L, restoredPurchaseProduct.stockMilliUnits)
+            assertEquals("DOP", restoredPurchaseProduct.costCurrencyCode)
+            assertEquals("DOP", restoredPurchaseProduct.priceCurrencyCode)
+            val restoredLegacyProduct = restored.gestionProDao().findProduct("product-3")!!
+            assertEquals(null, restoredLegacyProduct.costCurrencyCode)
+            assertEquals(null, restoredLegacyProduct.priceCurrencyCode)
+            val restoredUsdClosing = restored.gestionProDao().periodClosingForMonth("2026-10", "USD")!!
+            assertEquals("USD", restoredUsdClosing.currencyCode)
+            assertEquals(12_500L, restoredUsdClosing.salesTotalCents)
+            val restoredUnknownClosing = restored.gestionProDao().unknownCurrencyPeriodClosingForMonth("2026-09")!!
+            assertEquals(null, restoredUnknownClosing.currencyCode)
+            assertEquals(7_500L, restoredUnknownClosing.salesTotalCents)
             assertEquals(1, restored.gestionProDao().purchaseReturnCount("backup-purchase"))
             assertEquals(1_000L, restored.gestionProDao().purchaseById("backup-purchase")!!.totalCents)
         } finally {
@@ -5936,7 +7510,8 @@ class GestionProDaoInstrumentedTest {
             balanceCents = totalCents,
             status = "open",
             createdAt = timestamp,
-            dueAt = "2027-01-30"
+            dueAt = "2027-01-30",
+            currencyCode = "DOP"
         )
         fun line(id: String, totalCents: Long = 100_000L) = PurchaseLineEntity(
             id = "line-$id",
@@ -6085,7 +7660,7 @@ class GestionProDaoInstrumentedTest {
                 status = "open",
                 createdAt = timestamp,
                 dueAt = LocalDate.now().plusDays(30).toString()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 id = "line-$purchaseId",
                 purchaseId = purchaseId,
@@ -6151,7 +7726,7 @@ class GestionProDaoInstrumentedTest {
             id = purchaseId, supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp, dueAt = null
-        )
+        , currencyCode = "DOP")
         val rejectedPurchase = runCatching {
             dao.createPurchaseWithInitialPayment(
                 missingPurchaseDate, listOf(purchaseLine),
@@ -6227,7 +7802,7 @@ class GestionProDaoInstrumentedTest {
                 balanceCents = 10_000L,
                 status = "open",
                 createdAt = timestamp
-            ),
+            , currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity(
                     id = "line-purchase-cancelled-report",
@@ -6277,7 +7852,7 @@ class GestionProDaoInstrumentedTest {
             listOf(saleLine("sale-same-period-cancel"))
         )
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-same-period-cancel", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
+            PurchaseEntity("purchase-same-period-cancel", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("line-purchase-same-period-cancel", "purchase-same-period-cancel",
                 secondProduct.id, secondProduct.name, 1_000L, 10_000L, 10_000L))
         )
@@ -6324,7 +7899,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "purchase-cross-period-cancel", null, 10_000L, 0L, 10_000L,
                 0L, 10_000L, "open", originalAt
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "line-purchase-cross-period-cancel", "purchase-cross-period-cancel",
                 "product-1", "Producto de prueba", 1_000L, 10_000L, 10_000L
@@ -6406,7 +7981,38 @@ class GestionProDaoInstrumentedTest {
         val saved = dao.productionBatchesPage(10, 0).single()
         assertEquals(350L, saved.totalCostCents)
         assertEquals(35L, saved.unitCostCents)
-        assertEquals(2, dao.productionConsumptionsForBatch(batch.id).size)
+        assertEquals("DOP", saved.costCurrencyCode)
+        val savedConsumptions = dao.productionConsumptionsForBatch(batch.id)
+        assertEquals(2, savedConsumptions.size)
+        assertTrue("Cada consumo debe conservar la moneda verificada de su costo.", savedConsumptions.all { it.costCurrencyCode == "DOP" })
+        database.openHelper.writableDatabase.query(
+            "SELECT costCurrencyCode FROM stock_movements WHERE sourceId = ? AND movementType = 'PRODUCTION_CONSUMPTION'",
+            arrayOf(batch.id)
+        ).use { cursor ->
+            assertEquals(2, cursor.count)
+            while (cursor.moveToNext()) assertEquals("DOP", cursor.getString(0))
+        }
+        database.openHelper.writableDatabase.query(
+            "SELECT costCurrencyCode FROM stock_movements WHERE sourceId = ? AND movementType = 'PRODUCTION'",
+            arrayOf(batch.id)
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("DOP", cursor.getString(0))
+        }
+        val reportStart = timestamp.take(10) + "T00:00:00"
+        val reportEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val productionReportRow = dao.periodTransactionsPage(reportStart, reportEnd, 100, 0)
+            .single { it.referenceId == batch.id }
+        assertEquals("DOP", productionReportRow.currencyCode)
+        val recentProductionRow = dao.recentBusinessActivities(100).single { it.referenceId == batch.id }
+        assertEquals("DOP", recentProductionRow.currencyCode)
+        val periodCurrencyStatus = dao.periodCurrencyStatus(
+            timestamp.take(7) + "-01",
+            LocalDate.parse(timestamp.take(7) + "-01").plusMonths(1).toString()
+        )
+        assertEquals("La moneda del costo de producción debe entrar en la validación del período.", "DOP", periodCurrencyStatus.currencyCode)
+        assertEquals(1, periodCurrencyStatus.knownCurrencyCount)
+        assertEquals(0, periodCurrencyStatus.unknownEntries)
 
         // La repetición de la misma operación confirmada debe ser idempotente y no fallar.
         dao.registerProductionBatch(batch, ingredients)
@@ -6585,7 +8191,16 @@ class GestionProDaoInstrumentedTest {
             dao.registerProductionBatch(batch, emptyList(), created.copy(priceCents = 5_501L))
         }
         assertTrue("Un reintento no puede alterar el precio del producto creado.", changedPriceRetry.isFailure)
+        val changedDescriptionRetry = runCatching {
+            dao.registerProductionBatch(batch, emptyList(), created.copy(description = "Descripción alterada"))
+        }
+        assertTrue("Un reintento no puede alterar la descripción del producto creado.", changedDescriptionRetry.isFailure)
+        val changedLeadTimeRetry = runCatching {
+            dao.registerProductionBatch(batch, emptyList(), created.copy(leadTimeDays = created.leadTimeDays + 1))
+        }
+        assertTrue("Un reintento no puede alterar el plazo de entrega del producto creado.", changedLeadTimeRetry.isFailure)
         assertEquals(5_500L, dao.findProduct(created.id)!!.priceCents)
+        assertEquals("El retry no debe modificar los metadatos originales.", created.description, dao.findProduct(created.id)!!.description)
     }
 
     @Test
@@ -6673,6 +8288,8 @@ class GestionProDaoInstrumentedTest {
                 description = finished.description,
                 costCents = finished.costCents,
                 priceCents = 2_000L,
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "DOP",
                 leadTimeDays = finished.leadTimeDays,
                 safetyStockDays = finished.safetyStockDays,
                 updatedAt = now()
@@ -6748,6 +8365,59 @@ class GestionProDaoInstrumentedTest {
         assertEquals(10_000L, updated.stockMilliUnits)
         assertEquals(150L, updated.costCents)
         assertEquals(1, dao.productionBatchCount())
+    }
+
+    @Test
+    fun productionRejectsIngredientsWithDifferentCostCurrenciesWithoutChangingInventory() = runBlocking {
+        val timestamp = now()
+        val finished = product(stock = 0L).copy(
+            id = "production-currency-finished",
+            sku = "PROD-CURRENCY",
+            name = "Producto terminado DOP",
+            costCents = 0L,
+            costCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        val ingredient = product(stock = 5_000L).copy(
+            id = "production-currency-ingredient",
+            sku = "ING-CURRENCY",
+            name = "Ingrediente USD",
+            costCurrencyCode = "USD",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(finished)
+        dao.createProductWithOpeningStock(ingredient)
+
+        val batch = ProductionBatchEntity(
+            id = "production-currency-batch",
+            operationId = "production-currency-operation",
+            productId = finished.id,
+            quantityMilliUnits = 1_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "",
+            createdAt = timestamp
+        )
+        val consumption = ProductionConsumptionEntity(
+            id = "production-currency-consumption",
+            batchId = batch.id,
+            productId = ingredient.id,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = ingredient.costCents,
+            totalCostCents = 0L
+        )
+
+        val failure = runCatching {
+            dao.registerProductionBatch(batch, listOf(consumption))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(5_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct(finished.id)!!.stockMilliUnits)
+        assertEquals(0, dao.productionBatchCount())
+        assertTrue(dao.stockMovementsForProduct(ingredient.id).none { it.sourceId == batch.id })
+        assertTrue(dao.stockMovementsForProduct(finished.id).none { it.sourceId == batch.id })
     }
 
     @Test
@@ -7035,7 +8705,7 @@ class GestionProDaoInstrumentedTest {
         val customer = CustomerEntity(
             id = "idem-opening-customer", name = "Cliente idempotencia",
             createdAt = timestamp, openingBalanceCents = 10_000L,
-            openingBalanceAt = businessDate
+            openingBalanceAt = businessDate, currencyCode = "DOP"
         )
         val otherCustomer = CustomerEntity(
             id = "idem-opening-customer-other", name = "Otro cliente",
@@ -7045,12 +8715,14 @@ class GestionProDaoInstrumentedTest {
         val supplier = SupplierEntity(
             id = "idem-opening-supplier", name = "Proveedor idempotencia",
             document = null, phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = businessDate
+            openingBalanceCents = 10_000L, openingBalanceAt = businessDate,
+            currencyCode = "DOP"
         )
         val otherSupplier = SupplierEntity(
             id = "idem-opening-supplier-other", name = "Otro proveedor",
             document = null, phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = businessDate
+            openingBalanceCents = 10_000L, openingBalanceAt = businessDate,
+            currencyCode = "DOP"
         )
         dao.insertCustomer(customer)
         dao.insertCustomer(otherCustomer)
@@ -7058,13 +8730,30 @@ class GestionProDaoInstrumentedTest {
         dao.insertSupplier(otherSupplier)
 
         val customerFirst = dao.registerCustomerOpeningBalancePayment(
-            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Transferencia", bankAccountId
         )
         val customerRetry = dao.registerCustomerOpeningBalancePayment(
-            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Transferencia", bankAccountId
         )
         assertTrue(customerFirst is PaymentValidation.Accepted)
         assertTrue(customerRetry is PaymentValidation.Accepted)
+        val customerOpeningPayment = dao.customerOpeningBalancePaymentHistory(customer.id).single()
+        val customerOpeningMovement = dao.bankAccountMovementByReference(
+            "CUSTOMER_OPENING_PAYMENT", customerOpeningPayment.id, "CUSTOMER_OPENING_PAYMENT"
+        )!!
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET amountCents = amountCents + 1 WHERE id = ?",
+            arrayOf(customerOpeningMovement.id)
+        )
+        assertTrue("El reintento del abono inicial debe rechazar un movimiento bancario alterado.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Transferencia", bankAccountId
+            )
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
+            arrayOf(customerOpeningMovement.id)
+        )
         assertEquals(2_500L, dao.customerOpeningBalancePaymentsTotal(customer.id))
         assertEquals(1, dao.customerOpeningBalancePaymentHistory(customer.id).count {
             it.externalReference == "customer-opening-retry"
@@ -7088,6 +8777,23 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(supplierFirst is PaymentValidation.Accepted)
         assertTrue(supplierRetry is PaymentValidation.Accepted)
+        val supplierOpeningPayment = dao.supplierOpeningBalancePaymentHistory(supplier.id).single()
+        val supplierOpeningMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_OPENING_PAYMENT", supplierOpeningPayment.id, "SUPPLIER_OPENING_PAYMENT"
+        )!!
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+            arrayOf(LocalDateTime.parse(timestamp).plusSeconds(1).toString(), supplierOpeningMovement.id)
+        )
+        assertTrue("El reintento del pago de saldo inicial debe rechazar una fecha bancaria alterada.", runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia", bankAccountId
+            )
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+            arrayOf(timestamp, supplierOpeningMovement.id)
+        )
         assertEquals(3_500L, dao.supplierOpeningBalancePaymentsTotal(supplier.id))
         assertEquals(1, dao.supplierOpeningBalancePaymentHistory(supplier.id).count {
             it.externalReference == "supplier-opening-retry"
@@ -7203,7 +8909,7 @@ class GestionProDaoInstrumentedTest {
                 discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
                 balanceCents = 5_000L, status = "open", createdAt = timestamp,
                 dueAt = LocalDate.now().minusDays(2).toString()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 id = lineId, purchaseId = purchaseId, productId = item.id,
                 description = item.name, quantityMilliUnits = 1_000L,
@@ -7247,7 +8953,7 @@ class GestionProDaoInstrumentedTest {
     fun saleAndPurchaseReturnsRollbackStockAndBalancesWhenMovementInsertFails() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val sale = SaleEntity("return-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp)
+        val sale = SaleEntity("return-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP")
         val soldLine = saleLine(sale.id)
         dao.createSaleWithLines(sale, listOf(soldLine))
         database.openHelper.writableDatabase.execSQL("""
@@ -7271,7 +8977,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "return-atomic-purchase"
         val lineId = "return-atomic-purchase-line"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(lineId, purchaseId, item.id, item.name, 1_000L, 5_000L, 5_000L))
         )
         database.openHelper.writableDatabase.execSQL("""
@@ -7295,7 +9001,7 @@ class GestionProDaoInstrumentedTest {
     fun customerAndSupplierPaymentReversalsRollbackWhenCompensatingInsertFails() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val sale = SaleEntity("reversal-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp)
+        val sale = SaleEntity("reversal-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP")
         dao.createSaleWithLines(sale, listOf(saleLine(sale.id)))
         assertTrue(dao.registerPayment(sale.id, 2_500L, timestamp, "Cobro original", externalReference = "reversal-atomic-customer") is PaymentValidation.Accepted)
         val customerPayment = dao.paymentHistoryForSale(sale.id).single()
@@ -7314,7 +9020,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(item)
         val purchaseId = "reversal-atomic-purchase"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("reversal-atomic-purchase-line", purchaseId, item.id, item.name, 1_000L, 5_000L, 5_000L))
         )
         assertTrue(dao.registerSupplierPayment(purchaseId, 2_500L, timestamp, "Pago original", externalReference = "reversal-atomic-supplier") is PaymentValidation.Accepted)
@@ -7361,7 +9067,7 @@ class GestionProDaoInstrumentedTest {
 
         val purchaseId = "cancel-atomic-purchase"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("cancel-atomic-purchase-line", purchaseId, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         val stockBeforeCancellation = dao.findProduct("product-1")!!.stockMilliUnits
@@ -7401,7 +9107,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(purchaseProduct)
         val purchaseId = "cancel-retry-purchase"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "cancel-retry-purchase-line", purchaseId, purchaseProduct.id,
                 purchaseProduct.name, 1_000L, 5_000L, 5_000L
@@ -7451,7 +9157,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(item)
         val purchaseId = "cancel-retry-missing-purchase-ledger"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "cancel-retry-missing-purchase-line", purchaseId, item.id, item.name,
                 1_000L, 5_000L, 5_000L
@@ -7466,7 +9172,7 @@ class GestionProDaoInstrumentedTest {
 
         val emptyLinesPurchaseId = "cancel-retry-empty-purchase-lines"
         dao.createPurchaseWithLines(
-            PurchaseEntity(emptyLinesPurchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(emptyLinesPurchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "cancel-retry-empty-purchase-line", emptyLinesPurchaseId, item.id, item.name,
                 1_000L, 5_000L, 5_000L
@@ -7668,7 +9374,7 @@ class GestionProDaoInstrumentedTest {
                 subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
                 paidCents = 0L, balanceCents = 10_000L, status = "open",
                 createdAt = yesterdayAt, dueAt = today.plusDays(30).toString()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 id = purchaseLineId, purchaseId = purchaseId,
                 productId = supplierProduct.id, description = supplierProduct.name,
@@ -7820,7 +9526,9 @@ class GestionProDaoInstrumentedTest {
         priceCents = 10_000L,
         stockMilliUnits = stock,
         active = true,
-        updatedAt = now()
+        updatedAt = now(),
+        costCurrencyCode = "DOP",
+        priceCurrencyCode = "DOP"
     )
 
     private fun sale(id: String, total: Long) = SaleEntity(
@@ -7833,7 +9541,8 @@ class GestionProDaoInstrumentedTest {
         balanceCents = total,
         status = "open",
         createdAt = now(),
-        dueAt = LocalDate.now().plusDays(30).toString()
+        dueAt = LocalDate.now().plusDays(30).toString(),
+        currencyCode = "DOP"
     )
 
     private fun saleLine(saleId: String) = SaleLineEntity(
@@ -7891,7 +9600,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "purchase-return-idempotency"
         val purchaseLineId = "purchase-return-idempotency-line"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 purchaseLineId, purchaseId, supplierProduct.id, "Producto devolución idempotente",
                 1_000L, 10_000L, 10_000L
@@ -8059,10 +9768,10 @@ class GestionProDaoInstrumentedTest {
         db.execSQL("""
             INSERT INTO service_charges (
                 id, appointmentId, serviceId, customerId, description, performedAt,
-                amountCents, costCents, status, createdAt, updatedAt
+                amountCents, costCents, status, createdAt, updatedAt, currencyCode
             ) VALUES (
                 'legacy-profit-known', NULL, NULL, NULL, 'Servicio histórico con costo',
-                ?, 10000, 3000, 'open', ?, ?
+                ?, 10000, 3000, 'open', ?, ?, 'DOP'
             )
         """.trimIndent(), arrayOf("${date}T10:00:00", "${date}T10:00:00", "${date}T10:00:00"))
 
@@ -8073,10 +9782,10 @@ class GestionProDaoInstrumentedTest {
         db.execSQL("""
             INSERT INTO service_charges (
                 id, appointmentId, serviceId, customerId, description, performedAt,
-                amountCents, costCents, status, createdAt, updatedAt
+                amountCents, costCents, status, createdAt, updatedAt, currencyCode
             ) VALUES (
                 'legacy-profit-unknown', NULL, NULL, NULL, 'Servicio histórico sin costo',
-                ?, 2000, NULL, 'partially_paid', ?, ?
+                ?, 2000, NULL, 'partially_paid', ?, ?, 'DOP'
             )
         """.trimIndent(), arrayOf("${date}T11:00:00", "${date}T11:00:00", "${date}T11:00:00"))
 
@@ -8698,7 +10407,8 @@ class GestionProDaoInstrumentedTest {
             serviceId = "service-ledger-catalog", customerId = "service-ledger-customer",
             description = "Mantenimiento realizado", performedAt = timestamp,
             amountCents = 10_000L, costCents = null, status = "open",
-            createdAt = timestamp, updatedAt = timestamp
+            createdAt = timestamp, updatedAt = timestamp,
+            currencyCode = "DOP"
         )
 
         assertTrue("Una cita confirmada no puede generar ingreso.", runCatching {
@@ -8798,7 +10508,8 @@ class GestionProDaoInstrumentedTest {
         val product = ProductEntity(
             id = "unified-sale-product", sku = "UNIFIED-001", name = "Champú",
             costCents = 2_000L, priceCents = 10_000L, stockMilliUnits = 3_000L,
-            active = true, updatedAt = timestamp
+            active = true, updatedAt = timestamp,
+            costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
         )
         dao.insertProduct(product)
         val saleId = "unified-product-service-sale"
@@ -8817,7 +10528,8 @@ class GestionProDaoInstrumentedTest {
         val sale = SaleEntity(
             id = saleId, customerId = null, subtotalCents = 15_000L,
             discountCents = 0L, totalCents = 15_000L, paidCents = 0L,
-            balanceCents = 15_000L, status = "open", createdAt = timestamp
+            balanceCents = 15_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         )
 
         dao.createSaleWithInitialPayment(
@@ -8870,7 +10582,8 @@ class GestionProDaoInstrumentedTest {
         val sale = SaleEntity(
             id = saleId, customerId = null, subtotalCents = 8_000L,
             discountCents = 0L, totalCents = 8_000L, paidCents = 0L,
-            balanceCents = 8_000L, status = "open", createdAt = timestamp
+            balanceCents = 8_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         )
 
         dao.createSaleWithInitialPayment(
@@ -9240,7 +10953,7 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 5_000L,
             status = "open",
             createdAt = timestamp
-        )
+        , currencyCode = "DOP")
         val purchaseLine = PurchaseLineEntity(
             id = "cancel-after-refund-purchase-line",
             purchaseId = purchase.id,
@@ -9294,7 +11007,7 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 5_000L,
             status = "open",
             createdAt = timestamp
-        )
+        , currencyCode = "DOP")
         val purchaseLine = PurchaseLineEntity(
             id = "cancel-with-net-purchase-payment-line",
             purchaseId = purchase.id,

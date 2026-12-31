@@ -87,6 +87,7 @@ import java.time.LocalDateTime
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
+import java.util.Currency
 import java.util.UUID
 
 private val Navy = Color(0xFF030817)
@@ -305,6 +306,7 @@ private data class DashboardLoad(
     val productDemand: List<ProductDemand>,
     val report: PeriodReport,
     val profit: PeriodProfit,
+    val currencyStatus: PeriodCurrencyStatus,
     val previousClosing: PeriodClosingEntity?,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
@@ -329,17 +331,28 @@ private fun GestionProApp(
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
+    var reportCurrencyStatus by remember { mutableStateOf<PeriodCurrencyStatus?>(null) }
     var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
     var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var reportCurrencyCode by rememberSaveable { mutableStateOf(if (BusinessCurrency.code == "USD") "USD" else "DOP") }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
-    var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var reportCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var cashOpeningHistoryForBusinessCurrency by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var unassignedCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
-    var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
+    var bankAccountHistory by remember { mutableStateOf(emptyList<BankAccountHistoryRow>()) }
+    var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
+    var transferToReverse by remember { mutableStateOf<CashBankTransferEntity?>(null) }
+    var transferReversalReason by rememberSaveable { mutableStateOf("") }
+    var transferReversalRequestedReason by rememberSaveable { mutableStateOf("") }
+    var transferReversalRequestId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var transferReversalRequestedAt by rememberSaveable { mutableStateOf("") }
+    var transferReversalBusy by remember { mutableStateOf(false) }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var payablesAgingRows by remember { mutableStateOf(emptyList<PayableAgingRow>()) }
@@ -375,6 +388,7 @@ private fun GestionProApp(
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var bankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var unassignedBankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var cashMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -634,6 +648,7 @@ catch (error: Exception) {
             } else {
                 val selectedStartDate = reportStartDate
                 val selectedEndDate = reportEndDate
+                val selectedCurrencyCode = reportCurrencyCode
                 transferScope.launch {
                     transferBusy = true
                     try {
@@ -642,8 +657,13 @@ catch (error: Exception) {
                             database.withTransaction {
                                 val dao = database.gestionProDao()
                                 // Summary, profit and every detail page share one SQLite read snapshot.
-                                val freshReport = dao.periodReport(startDate, endDate)
-                                val freshProfit = dao.periodProfit(startDate, endDate)
+                                val currencyStatus = dao.periodCurrencyStatus(startDate, endDate, selectedCurrencyCode)
+                                require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
+                                    "No se puede exportar mientras el período conserve registros con moneda no verificada. El informe en pantalla mantiene DOP y USD separados y excluye esos registros; no se les asigna una moneda automáticamente."
+                                }
+                                val exportCurrencyCode = selectedCurrencyCode
+                                val freshReport = dao.periodReport(startDate, endDate, selectedCurrencyCode)
+                                val freshProfit = dao.periodProfit(startDate, endDate, selectedCurrencyCode)
                                 context.contentResolver.openOutputStream(uri)?.use { output ->
                                     writePeriodReportPdf(
                                         outputStream = output,
@@ -651,10 +671,10 @@ catch (error: Exception) {
                                         selectedEndDate = selectedEndDate,
                                         report = freshReport,
                                         profit = freshProfit,
-                                        currencyCode = BusinessCurrency.code,
-                                        money = { cents -> money(cents) },
+                                        currencyCode = exportCurrencyCode,
+                                        money = { cents -> money(cents, exportCurrencyCode) },
                                         transactionPage = { pageSize, offset ->
-                                            dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
+                                            dao.periodTransactionsPage(startDate, endDate, pageSize, offset, selectedCurrencyCode)
                                         }
                                     )
                                 } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
@@ -682,6 +702,7 @@ catch (error: Exception) {
             } else {
                 val selectedStartDate = reportStartDate
                 val selectedEndDate = reportEndDate
+                val selectedCurrencyCode = reportCurrencyCode
                 transferScope.launch {
                     transferBusy = true
                     try {
@@ -690,19 +711,24 @@ catch (error: Exception) {
                             database.withTransaction {
                                 val dao = database.gestionProDao()
                                 // Summary, profit and every detail page share one SQLite read snapshot.
-                                val freshReport = dao.periodReport(start, end)
-                                val freshProfit = dao.periodProfit(start, end)
+                                val currencyStatus = dao.periodCurrencyStatus(start, end, selectedCurrencyCode)
+                                require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
+                                    "No se puede exportar mientras el período conserve registros con moneda no verificada. El informe en pantalla mantiene DOP y USD separados y excluye esos registros; no se les asigna una moneda automáticamente."
+                                }
+                                val exportCurrencyCode = selectedCurrencyCode
+                                val freshReport = dao.periodReport(start, end, selectedCurrencyCode)
+                                val freshProfit = dao.periodProfit(start, end, selectedCurrencyCode)
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, exportCurrencyCode))
                                     var offset = 0
                                     var headerWritten = false
                                     while (true) {
-                                        val page = dao.periodTransactionsPage(start, end, 500, offset)
+                                        val page = dao.periodTransactionsPage(start, end, 500, offset, selectedCurrencyCode)
                                         if (page.isEmpty()) {
-                                            if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
+                                            if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = exportCurrencyCode))
                                             break
                                         }
-                                        writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
+                                        writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = exportCurrencyCode))
                                         headerWritten = true
                                         offset = Math.addExact(offset, page.size)
                                         if (page.size < 500) break
@@ -787,7 +813,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(receivablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
+                            it.write(receivablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
                         freshRows
                     }
@@ -818,7 +844,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().payablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(payablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
+                            it.write(payablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
                         freshRows
                     }
@@ -853,10 +879,11 @@ catch (error: Exception) {
         }
     }
 
-    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode) {
         // Never leave figures from the previous period visible while the new range loads.
         report = null
         profit = null
+        reportCurrencyStatus = null
         cashTransactions = emptyList()
         bankTransactions = emptyList()
         inventoryReportRows = emptyList()
@@ -880,9 +907,9 @@ catch (error: Exception) {
             val loaded = withContext(Dispatchers.IO) {
                 val salesHistory = dao.monthlySalesTotals()
                 val purchaseHistory = dao.monthlyPurchaseTotals()
-                val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
+                val monthlySales = salesHistory.filter { it.currencyCode == BusinessCurrency.code }.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
-                    summary = dao.dashboardSummary(today.toString()),
+                    summary = dao.dashboardSummary(today.toString(), BusinessCurrency.code),
                     receivablesAging = dao.receivablesAging(today.toString()),
                     payablesAging = dao.payablesAging(today.toString()),
                     customers = dao.allCustomers(),
@@ -894,9 +921,10 @@ catch (error: Exception) {
                     receivables = dao.openReceivables(),
                     payables = dao.openPayables(),
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
-                    report = dao.periodReport(reportStart, reportEnd),
-                    profit = dao.periodProfit(reportStart, reportEnd),
-                    previousClosing = dao.periodClosingForMonth(previousMonth),
+                    report = dao.periodReport(reportStart, reportEnd, reportCurrencyCode),
+                    profit = dao.periodProfit(reportStart, reportEnd, reportCurrencyCode),
+                    currencyStatus = dao.periodCurrencyStatus(reportStart, reportEnd, reportCurrencyCode),
+                    previousClosing = dao.periodClosingForMonth(previousMonth, reportCurrencyCode),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
                     recentActivities = dao.recentBusinessActivities(10),
@@ -917,6 +945,7 @@ catch (error: Exception) {
             productDemand = loaded.productDemand
             report = loaded.report
             profit = loaded.profit
+            reportCurrencyStatus = loaded.currencyStatus
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
@@ -930,24 +959,37 @@ catch (e: Exception) {
         }
     }
 
-    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
-        // Do not display a bank balance calculated for the previous end date.
-        bankBalanceSnapshot = null
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode, businessProfile.currencyCode, BusinessCurrency.code) {
+        // Do not display a bank balance or report opening history from the previous selection.
+        reportCashOpeningHistory = emptyList()
+        cashOpeningHistoryForBusinessCurrency = emptyList()
+        unassignedCashOpeningHistory = emptyList()
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
+                val currentCurrency = dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
+                val businessCurrency = if (BusinessCurrency.code == reportCurrencyCode) {
+                    currentCurrency
+                } else {
+                    dao.cashOpeningBalancesPageForCurrency(BusinessCurrency.code, 10, 0)
+                }
                 Triple(
-                    dao.cashOpeningBalancesPage(10, 0),
-                    dao.bankOpeningBalancesPage(10, 0),
-                    dao.activeBankAccounts()
+                    Triple(
+                        dao.bankOpeningBalancesPage(10, 0),
+                        dao.activeBankAccounts(),
+                        currentCurrency
+                    ),
+                    businessCurrency,
+                    dao.cashOpeningBalancesUnassignedPage(10, 0)
                 )
             }
-            cashOpeningHistory = loadedOpeningHistory.first
-            bankOpeningHistory = loadedOpeningHistory.second
-            bankAccounts = loadedOpeningHistory.third
+            bankOpeningHistory = loadedOpeningHistory.first.first
+            bankAccounts = loadedOpeningHistory.first.second
+            reportCashOpeningHistory = loadedOpeningHistory.first.third
+            cashOpeningHistoryForBusinessCurrency = loadedOpeningHistory.second
+            unassignedCashOpeningHistory = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
-            bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
@@ -1002,12 +1044,14 @@ catch (error: Exception) {
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         bankMovementPageIndex = 0
+        unassignedBankMovementPageIndex = 0
         cashMovementPageIndex = 0
         val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
         val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
         if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            bankAccountHistory = emptyList()
             return@LaunchedEffect
         }
         try {
@@ -1019,7 +1063,7 @@ catch (error: Exception) {
                 // Keep all cash events in the selected range, independently of opening-balance date.
                 var offset = 0
                 while (true) {
-                    val page = dao.periodTransactionsPage(start, end, 500, offset)
+                    val page = dao.periodTransactionsPage(start, end, 500, offset, reportCurrencyCode)
                     rows.addAll(page.filter { it.cashImpactCents != 0L })
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
@@ -1027,22 +1071,30 @@ catch (error: Exception) {
                 val bankRows = mutableListOf<BankMovementRow>()
                 var bankOffset = 0
                 while (true) {
-                    val page = dao.bankMovementsBetween(
+                    val page = dao.unassignedBankMovementsBetween(
                         start + "T00:00:00", end + "T00:00:00", 500, bankOffset
                     )
                     bankRows.addAll(page)
                     bankOffset = Math.addExact(bankOffset, page.size)
                     if (page.size < 500) break
                 }
-                rows to bankRows
+                val transferRows = dao.cashBankTransferPairsBetween(start + "T00:00:00", end + "T00:00:00")
+                val accountHistoryRows = dao.bankAccountHistoryBetween(
+                    start + "T00:00:00", end + "T00:00:00"
+                )
+                Pair(Triple(rows, bankRows, transferRows), accountHistoryRows)
             }
-            cashTransactions = loadedLedgers.first
-            bankTransactions = loadedLedgers.second
+            cashTransactions = loadedLedgers.first.first
+            bankTransactions = loadedLedgers.first.second
+            cashBankTransfers = loadedLedgers.first.third
+            bankAccountHistory = loadedLedgers.second
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudieron cargar los movimientos de efectivo y banco."
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            bankAccountHistory = emptyList()
+            cashBankTransfers = emptyList()
         }
     }
 
@@ -1589,22 +1641,37 @@ catch (error: Exception) {
                             val payableUpcoming = dashboardPayablesAging.filter {
                                 it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
                             }
-                            val pendingEntries = listOf(
-                                Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
-                                Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
-                            )
+                            val pendingEntries = buildList {
+                                dashboardReceivablesAging.groupBy { it.currencyCode ?: "UNKNOWN" }.values.forEach { rows ->
+                                    val code = rows.first().currencyCode
+                                    add(Triple(
+                                        Triple("Por cobrar · ${code ?: "Moneda desconocida"}", rows.sumOf { it.balanceCents }, Section.RECEIVABLES),
+                                        Pair(rows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }, rows.filter { it.dueDate?.take(10)?.let { due -> due >= todayKey } == true }.sumOf { it.balanceCents }),
+                                        code
+                                    ))
+                                }
+                                dashboardPayablesAging.groupBy { it.currencyCode ?: "UNKNOWN" }.values.forEach { rows ->
+                                    val code = rows.first().currencyCode
+                                    add(Triple(
+                                        Triple("Por pagar · ${code ?: "Moneda desconocida"}", rows.sumOf { it.balanceCents }, Section.PAYABLES),
+                                        Pair(rows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }, rows.filter { it.dueDate?.take(10)?.let { due -> due >= todayKey } == true }.sumOf { it.balanceCents }),
+                                        code
+                                    ))
+                                }
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Pendiente de gestionar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("Tus cobros y compromisos, reunidos en una sola vista.", color = Muted, fontSize = 11.sp)
                                 if (wideLayout) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        pendingEntries.forEach { (main, breakdown) ->
+                                        pendingEntries.forEach { (main, breakdown, currencyCode) ->
                                             PendingManagementCard(
                                                 title = main.first,
                                                 amount = main.second,
                                                 destination = main.third,
                                                 overdue = breakdown.first,
                                                 upcoming = breakdown.second,
+                                                currencyCode = currencyCode,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = { section = main.third }
                                             )
@@ -1612,13 +1679,14 @@ catch (error: Exception) {
                                     }
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pendingEntries.forEach { (main, breakdown) ->
+                                        pendingEntries.forEach { (main, breakdown, currencyCode) ->
                                             PendingManagementCard(
                                                 title = main.first,
                                                 amount = main.second,
                                                 destination = main.third,
                                                 overdue = breakdown.first,
                                                 upcoming = breakdown.second,
+                                                currencyCode = currencyCode,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 onClick = { section = main.third }
                                             )
@@ -1643,7 +1711,10 @@ catch (error: Exception) {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Efectivo disponible", report?.let { money(it.cashAvailableCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
-                                    Metric("Banco disponible", bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                    val bankCurrencySummary = aggregateBankBalancesByCurrency(bankAccountBalances).joinToString(" · ") { balance ->
+                                        "${balance.currency} ${java.math.BigDecimal.valueOf(balance.availableCents, 2).toPlainString()}"
+                                    }.ifBlank { "Sin cuentas" }
+                                    Metric("Banco por moneda", bankCurrencySummary, Modifier.weight(1f), Green, compact = true)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric(
@@ -2089,7 +2160,8 @@ catch (error: Exception) {
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
-                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate,
+                                            currencyCode = businessProfile.currencyCode
                                         ))
                                     }
                                     message = "Cliente guardado."
@@ -2331,7 +2403,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         if (inventoryHistoryExpanded) items(stockMovementHistory, key = { it.id }) { movement ->
                             val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
                             val movementDetail = if (movement.movementType == "COST_ADJUSTMENT") {
-                                "Costo promedio: " + money(movement.costBeforeCents ?: 0L) + " → " + money(movement.costAfterCents ?: 0L)
+                                "Costo promedio: " + money(movement.costBeforeCents ?: 0L, movement.costCurrencyCode) + " → " + money(movement.costAfterCents ?: 0L, movement.costCurrencyCode)
                             } else {
                                 movement.movementType + " · " +
                                     (if (movement.direction == "IN") "+" else "−") +
@@ -2375,7 +2447,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 products = products,
                                 onExternalPickerStarted = onExternalPickerStarted,
                                 onExternalPickerFinished = onExternalPickerFinished
-                            ) { sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
+                            ) { sku, additionalBarcodes, name, description, cost, price, costCurrencyCode, priceCurrencyCode, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -2385,7 +2457,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
-                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
+                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId,
+                                            costCurrencyCode = costCurrencyCode,
+                                            priceCurrencyCode = priceCurrencyCode
                                         ), additionalBarcodes)
                                         // Keep a camera capture available until the product transaction
                                         // succeeds; a failed save must remain retryable from this form.
@@ -2489,7 +2563,7 @@ catch (e: Exception) {
                                 val productLowStock = !productOutOfStock && isBelowReorderPoint(
                                     soldLast90Days, p.stockMilliUnits, p.leadTimeDays, p.safetyStockDays
                                 )
-                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
+                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents, p.priceCurrencyCode) + " · Costo: " + money(p.costCents, p.costCurrencyCode) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
                                 if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
                                     Row(
                                         Modifier.fillMaxWidth(),
@@ -2606,7 +2680,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
-                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate,
+                                        currencyCode = businessProfile.currencyCode
                                     ))
                                 }
                                 message = "Proveedor guardado."
@@ -2706,7 +2781,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 require(deliveryCents >= 0L) { "El cargo de delivery no puede ser negativo." }
                                 val total = Math.addExact(subtotal - discountCents, deliveryCents)
                                 val now = LocalDateTime.now().toString()
-                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
+                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents, businessProfile.currencyCode)
                                 val lines = cart.mapNotNull { item ->
                                     item.product?.let { product ->
                                         SaleLineEntity(
@@ -2855,7 +2930,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
-                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
+                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due, businessProfile.currencyCode)
                                 val lines = cart.map { item ->
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
@@ -3532,54 +3607,61 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard("Flujo neto en efectivo",
-                                r?.let { money(calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents)) } ?: "—")
+                                r?.let { money(calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents), reportCurrencyCode) } ?: "—")
                         }
                         item {
                             PanelCard("Entradas de efectivo",
-                                "Cobros de clientes: ${money(r?.cashCollectionsCents ?: 0L)}\nReembolsos de proveedores: ${money(r?.cashSupplierRefundsCents ?: 0L)}")
+                                "Cobros de clientes: ${money(r?.cashCollectionsCents ?: 0L, reportCurrencyCode)}\nReembolsos de proveedores: ${money(r?.cashSupplierRefundsCents ?: 0L, reportCurrencyCode)}")
                         }
                         item {
                             PanelCard("Salidas de efectivo",
-                                "Reembolsos a clientes: ${money(r?.cashRefundsCents ?: 0L)}\nPagos a proveedores: ${money(r?.cashSupplierPaymentsCents ?: 0L)}\nGastos pagados en efectivo: ${money(r?.cashExpensesCents ?: 0L)}")
+                                "Reembolsos a clientes: ${money(r?.cashRefundsCents ?: 0L, reportCurrencyCode)}\nPagos a proveedores: ${money(r?.cashSupplierPaymentsCents ?: 0L, reportCurrencyCode)}\nGastos pagados en efectivo: ${money(r?.cashExpensesCents ?: 0L, reportCurrencyCode)}")
                         }
                         item {
                             PanelCard("Efectivo disponible al ${reportEndDate}",
                                 if (r?.cashOpeningConfigured == true)
-                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nSaldo calculado: ${money(r.cashAvailableCents)}"
+                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents, reportCurrencyCode)}\nSaldo calculado: ${money(r.cashAvailableCents, reportCurrencyCode)}"
                                 else "No hay saldo inicial registrado antes de la fecha final. Registra una apertura para calcular el efectivo disponible.")
                         }
                         item { ReportSectionHeader("Control de caja y cierres") }
                         item {
-                            CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
+                            UnassignedCashOpeningHistory(unassignedCashOpeningHistory)
+                        }
+                        item {
+                            CashOpeningBalanceEditor(cashOpeningHistoryForBusinessCurrency, BusinessCurrency.code) { operationId, businessDate, amount, note, currencyCode ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
-                                        CashOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
+                                        CashOpeningBalanceEntity(
+                                            operationId,
+                                            businessDate,
+                                            cents(amount),
+                                            note,
+                                            LocalDateTime.now().toString(),
+                                            currencyCode = currencyCode
+                                        )
                                     )
                                 }
-                                message = "Saldo inicial de caja registrado; el historial conserva las aperturas anteriores."
+                                message = "Saldo inicial de caja registrado en $currencyCode. El historial conserva las aperturas anteriores."
                                 refresh++
                             }
                         }
                         item {
                             PanelCard(
-                                "Banco global (incluye saldo sin asignar) al ${reportEndDate}",
-                                bankBalanceSnapshot?.let { snapshot ->
-                                    if (snapshot.openingConfigured)
-                                        "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
-                                    else "No hay saldo inicial bancario registrado. Se muestra el movimiento neto de transferencias desde ${BusinessCurrency.symbol()}0; registra una apertura si necesitas incluir un saldo previo."
-                                } ?: "No disponible"
+                                "Saldo bancario consolidado por moneda al ${reportEndDate}",
+                                aggregateBankBalancesByCurrency(bankAccountBalances).takeIf { it.isNotEmpty() }?.joinToString("\n") { balance ->
+                                    "${balance.currency}: ${money(balance.availableCents, balance.currency)}"
+                                } ?: "No hay cuentas bancarias registradas para este período. Los saldos se calculan desde los libros por cuenta; las monedas nunca se suman entre sí."
                             )
                         }
                         item {
-                            BankOpeningBalanceEditor(bankOpeningHistory) { operationId, businessDate, amount, note ->
-                                withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordBankOpeningBalance(
-                                        BankOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
-                                    )
+                            PanelCard(
+                                "Aperturas bancarias históricas sin cuenta",
+                                if (bankOpeningHistory.isEmpty()) {
+                                    "No hay aperturas globales antiguas. Registra el saldo inicial dentro de cada cuenta bancaria para que forme parte de su ledger."
+                                } else {
+                                    "Se conservan registros históricos sin cuenta asignada. No se suman al saldo actual ni se reparten entre cuentas. Los saldos nuevos se registran desde cada cuenta."
                                 }
-                                message = "Saldo inicial bancario registrado; el historial conserva las aperturas anteriores."
-                                refresh++
-                            }
+                            )
                         }
                         item {
                             BankAccountsLedgerSettings(
@@ -3634,28 +3716,128 @@ catch (failure: Exception) {
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Movimientos bancarios · Transferencias", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("Historial bancario por cuenta", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
                             }
                         }
+                        // The DAO filtered assigned movements before calculating the legacy running balance.
+                        val unassignedBankTransactions = bankTransactions
                         if (bankHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                            else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                            items(historyPage(bankTransactions, bankMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
-                            PanelCard(
-                                row.operationType + " · " + row.counterparty,
-                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
-                            )
+                            else if (bankAccountHistory.isEmpty()) item {
+                                PanelCard("Sin movimientos asignados a cuentas", "No hay movimientos del libro bancario por cuenta en este período.")
+                            }
+                            items(historyPage(bankAccountHistory, bankMovementPageIndex),
+                                key = { it.accountId + it.sourceType + it.referenceId + it.occurredAt }) { row ->
+                                val reversalStatus = buildString {
+                                    row.reversalOfReferenceId?.let { append("\nRevierte: $it") }
+                                    row.reversedByReferenceId?.let { append("\nRevertido por: $it") }
+                                }
+                                val openingLabel = if (bankAccountHistory.firstOrNull { it.accountId == row.accountId } == row) {
+                                    "\nSaldo inicial del período: ${money(row.openingBalanceCents, row.currency)}"
+                                } else ""
+                                PanelCard(
+                                    "${row.bankName} · ${row.accountName} (${row.currency}) · ${row.operationType}",
+                                    "${row.occurredAt.replace('T', ' ')}\n${row.description}$openingLabel\nImpacto en cuenta: ${money(row.impactCents, row.currency)}\nSaldo de ${row.accountName}: ${money(row.balanceAfterCents, row.currency)}$reversalStatus"
+                                )
+                            }
                         }
-                        }
-                        if (bankHistoryExpanded && bankTransactions.isNotEmpty()) item {
+                        if (bankHistoryExpanded && bankAccountHistory.isNotEmpty()) item {
                             HistoryPaginationBar(
                                 pageIndex = bankMovementPageIndex,
-                                total = bankTransactions.size,
+                                total = bankAccountHistory.size,
                                 pageSize = LEDGER_PAGE_SIZE,
                                 onPrevious = { bankMovementPageIndex = (bankMovementPageIndex - 1).coerceAtLeast(0) },
                                 onNext = { bankMovementPageIndex++ }
                             )
+                        }
+                        if (bankHistoryExpanded) {
+                            item {
+                                Text("Movimientos históricos sin cuenta identificada", color = Gold,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (unassignedBankTransactions.isEmpty()) item {
+                                PanelCard("Sin movimientos históricos pendientes de identificar", "Los movimientos heredados sin cuenta o moneda verificable se conservan separados y nunca se incorporan a los saldos individuales.")
+                            } else {
+                                items(historyPage(unassignedBankTransactions, unassignedBankMovementPageIndex),
+                                    key = { "legacy-" + it.sourceType + it.referenceId + it.occurredAt }) { row ->
+                                    PanelCard(
+                                        row.operationType + " · " + row.counterparty,
+                                        "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImporte histórico: ${money(row.impactCents, null)}\nCuenta y moneda no verificadas; no se incluye en saldos por cuenta."
+                                    )
+                                }
+                            }
+                        }
+                        if (bankHistoryExpanded && unassignedBankTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = unassignedBankMovementPageIndex,
+                                total = unassignedBankTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { unassignedBankMovementPageIndex = (unassignedBankMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { unassignedBankMovementPageIndex++ }
+                            )
+                        }
+                        if (bankHistoryExpanded) {
+                            item {
+                                Text("Operaciones internas · estado y reversión", color = Color.White,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (cashBankTransfers.isEmpty()) {
+                                item { PanelCard("Sin transferencias internas", "No hay depósitos, retiros ni transferencias entre bancos en este período.") }
+                            } else {
+                                items(cashBankTransfers.filter { it.reversalOfTransferId == null }, key = { it.id }) { transfer ->
+                                    val reversal = cashBankTransfers.firstOrNull { it.reversalOfTransferId == transfer.id }
+                                    val sourceAccount = transfer.sourceBankAccountId?.let { id ->
+                                        bankAccountBalances.firstOrNull { it.accountId == id }
+                                    }
+                                    val destinationAccount = transfer.destinationBankAccountId?.let { id ->
+                                        bankAccountBalances.firstOrNull { it.accountId == id }
+                                    }
+                                    val sourceName = bankTransferAccountDisplayName(
+                                        sourceAccount, transfer.sourceBankAccountId,
+                                        isCashSide = transfer.direction == "CASH_TO_BANK", role = "origen"
+                                    )
+                                    val destinationName = bankTransferAccountDisplayName(
+                                        destinationAccount, transfer.destinationBankAccountId,
+                                        isCashSide = transfer.direction == "BANK_TO_CASH", role = "destino"
+                                    )
+                                    val transferCurrency = when (transfer.direction) {
+                                        "CASH_TO_BANK" -> destinationAccount?.currency
+                                        "BANK_TO_CASH" -> sourceAccount?.currency
+                                        else -> sourceAccount?.currency ?: destinationAccount?.currency
+                                    }
+                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(when (transfer.direction) {
+                                            "CASH_TO_BANK" -> "Depósito · Caja → Banco"
+                                            "BANK_TO_CASH" -> "Retiro · Banco → Caja"
+                                            else -> "Transferencia · Banco → Banco"
+                                        }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("${transfer.occurredAt.replace('T', ' ')}\n$sourceName → $destinationName\nImporte: ${money(transfer.amountCents, transferCurrency)}\n${transfer.note}",
+                                            color = Muted, fontSize = 12.sp)
+                                        if (reversal != null) {
+                                            Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
+                                        } else if (transfer.reversalOfTransferId != null) {
+                                            Text("Movimiento inverso · Revierte: ${transfer.reversalOfTransferId}", color = Gold, fontSize = 12.sp)
+                                        } else {
+                                            val knownBankAccountIds = bankAccountBalances.mapTo(mutableSetOf()) { it.accountId }
+                                            val bankAccountCurrencies = bankAccountBalances.associate { it.accountId to it.currency }
+                                            val identified = canReverseCashBankTransfer(
+                                                transfer, knownBankAccountIds, bankAccountCurrencies
+                                            )
+                                            TextButton(enabled = identified, onClick = {
+                                                failure = null
+                                                transferReversalReason = ""
+                                                transferReversalRequestedReason = ""
+                                                transferReversalRequestId = UUID.randomUUID().toString()
+                                                transferReversalRequestedAt = ""
+                                                transferToReverse = transfer
+                                            }) { Text(if (identified) "Revertir movimiento" else "No reversible: cuenta sin identificar",
+                                                color = if (identified) Red else Muted) }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3669,7 +3851,7 @@ catch (failure: Exception) {
                             items(historyPage(cashTransactions.asReversed(), cashMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
-                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents)}"
+                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents, reportCurrencyCode)}"
                             )
                         }
                         }
@@ -3695,6 +3877,23 @@ catch (failure: Exception) {
                         val validReportRange = selectedReportStart != null && selectedReportEnd != null &&
                             !selectedReportEnd.isBefore(selectedReportStart) && !selectedReportEnd.isAfter(LocalDate.now())
                         item { ReportSectionHeader("Resumen financiero del período") }
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Moneda del informe y del cierre mensual", color = Muted, fontSize = 13.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf("DOP", "USD").forEach { currency ->
+                                        OutlinedButton(
+                                            onClick = { if (reportCurrencyCode != currency) { reportCurrencyCode = currency; refresh++ } },
+                                            modifier = Modifier.weight(1f),
+                                            enabled = reportCurrencyCode != currency,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, if (reportCurrencyCode == currency) Blue else Muted.copy(alpha = 0.55f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (reportCurrencyCode == currency) Blue else Color.White)
+                                        ) { Text(currency, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             val wideReportFilters = LocalConfiguration.current.screenWidthDp >= 600
                             if (wideReportFilters) {
@@ -3743,37 +3942,45 @@ catch (failure: Exception) {
                         }
 
 
+                        reportCurrencyStatus?.takeIf { it.unknownEntries > 0 }?.let { currencyStatus ->
+                            item {
+                                PanelCard(
+                                    "Registros excluidos por moneda no verificada",
+                                    "${currencyStatus.unknownEntries} referencia(s) monetaria(s) permanecen sin verificar. No se asignan a $reportCurrencyCode ni se mezclan con DOP/USD; los importes verificados de esta moneda se muestran por separado."
+                                )
+                            }
+                        }
                         item { ReportSectionHeader("Indicadores clave del período") }
                         item {
                             val wideFinancialCards = LocalConfiguration.current.screenWidthDp >= 600
                             if (wideFinancialCards) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
-                                        Metric("Cobros recibidos", r?.let { money(it.collectionsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                        Metric("Ventas netas", r?.let { money(it.salesCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Blue, compact = true)
+                                        Metric("Cobros recibidos", r?.let { money(it.collectionsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Green, compact = true)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.weight(1f), Gold, compact = true)
-                                        Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                        Metric("Compras netas", r?.let { money(it.purchasesCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Gold, compact = true)
+                                        Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Red, compact = true)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
-                                        Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.weight(1f), Color(0xFF9C83FF), compact = true)
+                                        Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                        Metric("Gastos operativos", r?.let { money(it.expensesCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Color(0xFF9C83FF), compact = true)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                        Metric("Reembolsos a clientes", r?.let { money(it.refundsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Red, compact = true)
                                         Spacer(Modifier.weight(1f))
                                     }
                                 }
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue)
-                                    Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green)
-                                    Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold)
-                                    Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red)
-                                    Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green)
-                                    Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF))
-                                    Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red)
+                                    Metric("Ventas netas", r?.let { money(it.salesCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Blue)
+                                    Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Green)
+                                    Metric("Compras netas", r?.let { money(it.purchasesCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Gold)
+                                    Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Red)
+                                    Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Green)
+                                    Metric("Gastos operativos", r?.let { money(it.expensesCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF))
+                                    Metric("Reembolsos a clientes", r?.let { money(it.refundsCents, reportCurrencyCode) } ?: "—", Modifier.fillMaxWidth(), Red)
                                 }
                             }
                         }
@@ -3789,38 +3996,41 @@ catch (failure: Exception) {
                                 }
                             }
                         }
-                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L, reportCurrencyCode) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L, reportCurrencyCode) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L, reportCurrencyCode)) }
 
 
-                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
-                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L, reportCurrencyCode) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L, reportCurrencyCode) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L, reportCurrencyCode)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L, reportCurrencyCode) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L, reportCurrencyCode) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L, reportCurrencyCode)) }
 
-                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L, reportCurrencyCode) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L, reportCurrencyCode) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L, reportCurrencyCode)) }
 
 
-                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L, reportCurrencyCode) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L, reportCurrencyCode) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L, reportCurrencyCode)) }
                         item {
                             val p = profit
-                            val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
-                            val operating = if (p == null || r == null) "—" else if (p.profitReliable) money(calculateOperatingResultCents(p.grossProfitCents, r.expensesCents)) else "No disponible"
+                            val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents, reportCurrencyCode) else "No disponible: costos históricos incompletos"
+                            val operating = if (p == null || r == null) "—" else if (p.profitReliable) money(calculateOperatingResultCents(p.grossProfitCents, r.expensesCents), reportCurrencyCode) else "No disponible"
                             PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
                         }
                         item {
                             val cashNet = r?.let { calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents) }
-                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it) } ?: "—") + "\nIncluye únicamente cobros, reembolsos, pagos y gastos clasificados como efectivo. No equivale a utilidad contable.")
+                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it, reportCurrencyCode) } ?: "—") + "\nIncluye únicamente cobros, reembolsos, pagos y gastos clasificados como efectivo. No equivale a utilidad contable.")
                         }
                         item {
                             PanelCard(
                                 "Efectivo disponible al $reportEndDate",
                                 if (r?.cashOpeningConfigured == true) {
-                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nEfectivo disponible: ${money(r.cashAvailableCents)}\nCalculado con movimientos en efectivo desde esa apertura."
+                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents, reportCurrencyCode)}\nEfectivo disponible: ${money(r.cashAvailableCents, reportCurrencyCode)}\nCalculado con movimientos en efectivo desde esa apertura."
                                 } else {
-                                    "No hay un saldo inicial de caja registrado antes de esa fecha. Regístralo para calcular el efectivo disponible sin confundirlo con el flujo neto del período."
+                                    "Los saldos iniciales históricos sin moneda identificada se excluyen. Este cálculo usa aperturas y movimientos verificados en " + reportCurrencyCode + "; no mezcla DOP y USD."
                                 }
                             )
                         }
                         item {
-                            CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
+                            UnassignedCashOpeningHistory(unassignedCashOpeningHistory)
+                        }
+                        item {
+                            CashOpeningBalanceEditor(reportCashOpeningHistory, reportCurrencyCode) { operationId, businessDate, amount, note, currencyCode ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
@@ -3828,22 +4038,23 @@ catch (failure: Exception) {
                                             businessDate,
                                             cents(amount),
                                             note,
-                                            LocalDateTime.now().toString()
+                                            LocalDateTime.now().toString(),
+                                            currencyCode = currencyCode
                                         )
                                     )
                                 }
-                                message = "Saldo inicial de caja registrado. El historial conserva las aperturas anteriores."
+                                message = "Saldo inicial de caja registrado en $currencyCode. El historial conserva las aperturas anteriores."
                                 refresh++
                             }
                         }
-                        item { PanelCard("Saldos pendientes al cierre del período", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
+                        item { PanelCard("Saldos pendientes al cierre del período", "Por cobrar: " + money(r?.receivablesCents ?: 0L, reportCurrencyCode) + " · Por pagar: " + money(r?.payablesCents ?: 0L, reportCurrencyCode)) }
                         item {
                             val closed = previousClosing
                             PanelCard(
                                 "Cierre del mes anterior",
                                 if (closed == null) "Período $previousMonth pendiente de cierre."
-                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras netas: ${money(closed.purchasesTotalCents)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closed.profitReliable) money(closed.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents)) else "No disponible: existen costos históricos sin verificar."
+                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents, closed.currencyCode)} · Cobros: ${money(closed.collectionsCents, closed.currencyCode)} · Compras netas: ${money(closed.purchasesTotalCents, closed.currencyCode)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents, closed.currencyCode)} · Gastos: ${money(closed.expensesTotalCents, closed.currencyCode)} · Reembolsos: ${money(closed.refundsTotalCents, closed.currencyCode)} · Flujo neto: ${money(closed.netCashFlowCents, closed.currencyCode)} · Resultado bruto: " +
+                                    if (closed.profitReliable) money(closed.grossProfitCents, closed.currencyCode) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents), closed.currencyCode) else "No disponible: existen costos históricos sin verificar."
                             )
                         }
                         item {
@@ -3870,16 +4081,16 @@ catch (failure: Exception) {
                                 closingMonth.matches(Regex("\\d{4}-\\d{2}")) &&
                                     LocalDate.parse("$closingMonth-01").isBefore(LocalDate.now().withDayOfMonth(1))
                             }.getOrDefault(false)
-                            val alreadyClosed = closingHistory.any { it.month == closingMonth }
+                            val alreadyClosed = closingHistory.any { it.month == closingMonth && it.currencyCode == reportCurrencyCode }
                             OutlinedButton(
                                 onClick = {
                                     val selectedMonth = closingMonth
                                     transferScope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
-                                                database.gestionProDao().closePeriod(selectedMonth, LocalDateTime.now().toString())
+                                                database.gestionProDao().closePeriod(selectedMonth, reportCurrencyCode, LocalDateTime.now().toString())
                                             }
-                                            if (result.month == previousMonth) previousClosing = result
+                                            if (result.month == previousMonth && result.currencyCode == reportCurrencyCode) previousClosing = result
                                             message = if (result.profitReliable) "Cierre $selectedMonth registrado con costos verificables."
                                                 else "Cierre $selectedMonth registrado; utilidad bruta marcada como no disponible por costos históricos incompletos."
                                             failure = null
@@ -3898,11 +4109,11 @@ catch (error: Exception) {
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
                             ) {
                                 Text(
-                                    if (alreadyClosed) "Período ya cerrado" else "Cerrar $closingMonth",
+                                    if (alreadyClosed) "Período $reportCurrencyCode ya cerrado" else "Cerrar $closingMonth en $reportCurrencyCode",
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text("Puedes cerrar cualquier mes anterior que todavía no tenga un cierre registrado.", color = Muted, fontSize = 12.sp)
+                            Text("Cada moneda conserva su propio cierre mensual. Los históricos sin moneda verificada permanecen separados.", color = Muted, fontSize = 12.sp)
                         }
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
@@ -3996,22 +4207,27 @@ catch (error: Exception) {
                             Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
-                            val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
-                            val overdue = receivablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            val receivableCurrencySummary = receivablesAgingRows.groupBy { it.currencyCode ?: "UNKNOWN" }.values.joinToString("\n") { currencyRows ->
+                                val code = currencyRows.first().currencyCode
+                                val pending = currencyRows.sumOf { it.balanceCents }
+                                val overdue = currencyRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                                "${code ?: "Moneda no identificada"}: ${money(pending, code)} · vencido ${money(overdue, code)}"
+                            }
                             PanelCard(
-                                "Resumen de cuentas por cobrar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido o con antigüedad: ${money(overdue)}\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
+                                "Resumen de cuentas por cobrar por moneda",
+                                "$receivableCurrencySummary\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && receivablesAgingRows.isEmpty()) item {
                             PanelCard("Cartera al día", "No hay registros con saldo pendiente.")
                         }
-                        receivablesAgingRows.groupBy { it.customerId ?: "direct:${it.saleId}" }.values.forEach { customerRows ->
+                        receivablesAgingRows.groupBy { (it.customerId ?: "direct:${it.saleId}") + "|" + (it.currencyCode ?: "UNKNOWN") }.values.forEach { customerRows ->
                             val customerName = customerRows.first().customerName
+                            val customerCurrency = customerRows.first().currencyCode
                             item {
                                 PanelCard(
-                                    customerName,
-                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents })} · Registros: ${customerRows.size}"
+                                    customerName + " · " + (customerCurrency ?: "Moneda no identificada"),
+                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents }, customerCurrency)} · Registros: ${customerRows.size}"
                                 )
                             }
                             items(customerRows, key = { it.saleId }) { row ->
@@ -4028,8 +4244,8 @@ catch (error: Exception) {
                                     (if (isOpeningDebt) "Saldo inicial" else "Factura ${row.saleId.take(10)}") + " · $agingStatus",
                                     (if (isOpeningDebt) "Fecha del saldo inicial: " else "Venta: ") + row.saleDate.take(10) +
                                         (if (isOpeningDebt) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        "\nTotal: ${money(row.totalCents, row.currencyCode)} · Abonado: ${money(row.paidCents, row.currencyCode)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents, row.currencyCode)}"
                                 )
                             }
                         }
@@ -4039,21 +4255,26 @@ catch (error: Exception) {
                             Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
-                            val outstanding = payablesAgingRows.sumOf { it.balanceCents }
-                            val overdue = payablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            val payableCurrencySummary = payablesAgingRows.groupBy { it.currencyCode ?: "UNKNOWN" }.values.joinToString("\n") { currencyRows ->
+                                val code = currencyRows.first().currencyCode
+                                val pending = currencyRows.sumOf { it.balanceCents }
+                                val overdue = currencyRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                                "${code ?: "Moneda no identificada"}: ${money(pending, code)} · vencido ${money(overdue, code)}"
+                            }
                             PanelCard(
-                                "Resumen de cuentas por pagar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
+                                "Resumen de cuentas por pagar por moneda",
+                                "$payableCurrencySummary\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && payablesAgingRows.isEmpty()) item {
                             PanelCard("Cuentas por pagar al día", "No hay registros con saldo pendiente.")
                         }
-                        payablesAgingRows.groupBy { it.supplierId ?: "unassigned:${it.purchaseId}" }.values.forEach { supplierRows ->
+                        payablesAgingRows.groupBy { (it.supplierId ?: "unassigned:${it.purchaseId}") + "|" + (it.currencyCode ?: "UNKNOWN") }.values.forEach { supplierRows ->
+                            val supplierCurrency = supplierRows.first().currencyCode
                             item {
                                 PanelCard(
-                                    supplierRows.first().supplierName,
-                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents })} · Registros: ${supplierRows.size}"
+                                    supplierRows.first().supplierName + " · " + (supplierCurrency ?: "Moneda no identificada"),
+                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents }, supplierCurrency)} · Registros: ${supplierRows.size}"
                                 )
                             }
                             items(supplierRows, key = { it.purchaseId }) { row ->
@@ -4070,8 +4291,8 @@ catch (error: Exception) {
                                     (if (opening) "Saldo inicial" else "Compra ${row.purchaseId.take(10)}") + " · " + status,
                                     (if (opening) "Fecha del saldo inicial: " else "Compra: ") + row.purchaseDate.take(10) +
                                         (if (opening) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        "\nTotal: ${money(row.totalCents, row.currencyCode)} · Abonado: ${money(row.paidCents, row.currencyCode)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents, row.currencyCode)}"
                                 )
                             }
                         }
@@ -4087,9 +4308,9 @@ catch (error: Exception) {
                             if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
                             items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
-                                closing.month,
-                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras netas: ${money(closing.purchasesTotalCents)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
+                                closing.month + " · " + (closing.currencyCode ?: "Moneda no identificada"),
+                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents, closing.currencyCode)} · Cobros: ${money(closing.collectionsCents, closing.currencyCode)} · Compras netas: ${money(closing.purchasesTotalCents, closing.currencyCode)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents, closing.currencyCode)} · Gastos: ${money(closing.expensesTotalCents, closing.currencyCode)} · Reembolsos: ${money(closing.refundsTotalCents, closing.currencyCode)} · Flujo neto: ${money(closing.netCashFlowCents, closing.currencyCode)} · Resultado bruto: " +
+                                    if (closing.profitReliable) money(closing.grossProfitCents, closing.currencyCode) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents), closing.currencyCode) else "No disponible por costos históricos no verificados."
                             )
                         }
                         }
@@ -4201,7 +4422,8 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     database.gestionProDao().recordExpense(
                                         ExpenseEntity(
                                             operationId, category, description, cents(amount),
-                                            now, method, note, now
+                                            now, method, note, now,
+                                            currencyCode = businessProfile.currencyCode
                                         ),
                                         bankAccountId
                                     )
@@ -4359,6 +4581,106 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                 dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
             )
         }
+        if (transferToReverse != null) {
+            val originalTransfer = transferToReverse!!
+            val reversalCurrency = when (originalTransfer.direction) {
+                "CASH_TO_BANK" -> bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.destinationBankAccountId
+                }?.currency
+                "BANK_TO_CASH" -> bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.sourceBankAccountId
+                }?.currency
+                "BANK_TO_BANK" -> bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.sourceBankAccountId
+                }?.currency ?: bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.destinationBankAccountId
+                }?.currency
+                else -> null
+            }
+            AlertDialog(
+                shape = RoundedCornerShape(22.dp), containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White, textContentColor = Color(0xFFC2D5EE),
+                onDismissRequest = {
+                    if (!transferReversalBusy) {
+                        transferToReverse = null
+                        transferReversalReason = ""
+                        transferReversalRequestedReason = ""
+                        transferReversalRequestId = UUID.randomUUID().toString()
+                        transferReversalRequestedAt = ""
+                    }
+                },
+                title = { Text("Revertir movimiento bancario") },
+                text = {
+                    Column(Modifier.fillMaxWidth()
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp)
+                        .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Se agregará un movimiento inverso por el mismo importe. El registro original no se eliminará y los saldos se recalcularán con ambos movimientos.")
+                        Text("Importe: ${money(originalTransfer.amountCents, reversalCurrency)}", color = Color.White, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = transferReversalReason,
+                            onValueChange = { transferReversalReason = it },
+                            enabled = !transferReversalBusy && transferReversalRequestedReason.isBlank(),
+                            label = { Text("Motivo obligatorio") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !transferReversalBusy && transferReversalReason.trim().length >= 3,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Red), onClick = {
+                        if (!transferReversalBusy) {
+                            val requestId = transferReversalRequestId
+                            val requestedAt = transferReversalRequestedAt.ifBlank {
+                                LocalDateTime.now().withNano(0).toString()
+                            }
+                            val requestedReason = transferReversalRequestedReason.ifBlank {
+                                transferReversalReason.trim()
+                            }
+                            transferReversalRequestedAt = requestedAt
+                            transferReversalRequestedReason = requestedReason
+                            transferReversalBusy = true
+                            transferScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().reverseCashBankTransfer(
+                                            originalTransfer.id, requestId, requestedAt,
+                                            requestedReason
+                                        )
+                                    }
+                                    transferToReverse = null
+                                    transferReversalReason = ""
+                                    transferReversalRequestedReason = ""
+                                    transferReversalRequestId = UUID.randomUUID().toString()
+                                    transferReversalRequestedAt = ""
+                                    failure = null
+                                    message = "Reversión registrada. El movimiento original permanece en el historial."
+                                    refresh++
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    failure = error.message ?: "No se pudo revertir el movimiento bancario."
+                                    // Re-read the ledger even after an error: the transaction may
+                                    // have committed before the caller lost its response.
+                                    refresh++
+                                } finally {
+                                    transferReversalBusy = false
+                                }
+                            }
+                        }
+                    }) { Text(if (transferReversalBusy) "Registrando…" else "Confirmar reversión") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !transferReversalBusy, onClick = {
+                        transferToReverse = null
+                        transferReversalReason = ""
+                        transferReversalRequestedReason = ""
+                        transferReversalRequestId = UUID.randomUUID().toString()
+                        transferReversalRequestedAt = ""
+                    }) { Text("Cancelar") }
+                }
+            )
+        }
         if (expenseToVoid != null) {
             val expenseTarget = expenseToVoid!!
             AlertDialog(
@@ -4410,14 +4732,14 @@ catch (error: Exception) {
             ProductEditDialog(
                 product = productToEdit,
                 onDismiss = { editingProductId = null },
-                onSave = { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
+                onSave = { sku, name, description, cost, price, costCurrencyCode, priceCurrencyCode, leadTimeDays, safetyStockDays ->
                     transferScope.launch {
                         try {
                             withContext(Dispatchers.IO) {
                                 database.gestionProDao().updateProductDetails(
                                     productToEdit.id, sku, name, description,
-                                    cents(cost), cents(price), leadTimeDays.toInt(),
-                                    safetyStockDays.toInt(), LocalDateTime.now().toString()
+                                    cents(cost), cents(price), costCurrencyCode, priceCurrencyCode,
+                                    leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString()
                                 )
                             }
                             editingProductId = null
@@ -7223,12 +7545,21 @@ catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." 
     }
 }
 @Composable
-private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String) -> Unit) {
+private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String, String, String) -> Unit) {
     var sku by rememberSaveable(product.id) { mutableStateOf(product.sku) }
     var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
     var description by rememberSaveable(product.id) { mutableStateOf(product.description) }
     var cost by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
     var price by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
+    var costCurrencyCode by rememberSaveable(product.id) { mutableStateOf(product.costCurrencyCode.orEmpty()) }
+    var priceCurrencyCode by rememberSaveable(product.id) { mutableStateOf(product.priceCurrencyCode.orEmpty()) }
+    var costCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    var priceCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    val productCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { it.defaultFractionDigits == 2 && it.currencyCode.matches(Regex("[A-Z]{3}")) }
+            .sortedBy { it.getDisplayName(Locale.getDefault()).lowercase(Locale.ROOT) }
+    }
     var leadTimeDays by rememberSaveable(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
     var safetyStockDays by rememberSaveable(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
     AlertDialog(
@@ -7247,13 +7578,39 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 Text("Puedes colocar aquí el código impreso del producto. El lector busca una coincidencia exacta con este código.", color = Muted, fontSize = 12.sp)
                 DialogField(name, { name = it }, "Nombre")
                 DialogField(description, { description = it }, "Descripción", singleLine = false, minLines = 2)
-                DialogField(cost, { cost = it }, "Costo (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
-                DialogField(price, { price = it }, "Precio (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
+                DialogField(cost, { cost = it }, "Costo (${costCurrencyCode.ifBlank { "moneda no identificada" }})", KeyboardType.Decimal)
+                Box {
+                    OutlinedButton(onClick = { costCurrencyMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))) {
+                        Text(if (costCurrencyCode.isBlank()) "Asignar moneda del costo" else "Moneda del costo: $costCurrencyCode")
+                    }
+                    DropdownMenu(expanded = costCurrencyMenuExpanded, onDismissRequest = { costCurrencyMenuExpanded = false }) {
+                        productCurrencies.forEach { currency ->
+                            DropdownMenuItem(
+                                text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                                onClick = { costCurrencyCode = currency.currencyCode; costCurrencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
+                DialogField(price, { price = it }, "Precio (${priceCurrencyCode.ifBlank { "moneda no identificada" }})", KeyboardType.Decimal)
+                Box {
+                    OutlinedButton(onClick = { priceCurrencyMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))) {
+                        Text(if (priceCurrencyCode.isBlank()) "Asignar moneda del precio" else "Moneda del precio: $priceCurrencyCode")
+                    }
+                    DropdownMenu(expanded = priceCurrencyMenuExpanded, onDismissRequest = { priceCurrencyMenuExpanded = false }) {
+                        productCurrencies.forEach { currency ->
+                            DropdownMenuItem(
+                                text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                                onClick = { priceCurrencyCode = currency.currencyCode; priceCurrencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
                 DialogField(leadTimeDays, { leadTimeDays = it }, "Plazo de entrega (días)", KeyboardType.Number)
                 DialogField(safetyStockDays, { safetyStockDays = it }, "Días de seguridad", KeyboardType.Number)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, costCurrencyCode, priceCurrencyCode, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && costCurrencyCode.isNotBlank() && priceCurrencyCode.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9FB4D2))) { Text("Cancelar") } }
     )
 }
@@ -7361,7 +7718,7 @@ private fun ProductEditor(
     products: List<ProductEntity>,
     onExternalPickerStarted: () -> Unit,
     onExternalPickerFinished: () -> Unit,
-    save: suspend (String, List<String>, String, String, String, String, String, String, String, Uri?, String?) -> Unit
+    save: suspend (String, List<String>, String, String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
     var sku by rememberSaveable { mutableStateOf(generateUniqueProductSku(products)) }
     var additionalBarcodes by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -7370,6 +7727,15 @@ private fun ProductEditor(
     var description by rememberSaveable { mutableStateOf("") }
     var cost by rememberSaveable { mutableStateOf("0.00") }
     var price by rememberSaveable { mutableStateOf("0.00") }
+    var costCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var priceCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var costCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    var priceCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    val productCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { it.defaultFractionDigits == 2 && it.currencyCode.matches(Regex("[A-Z]{3}")) }
+            .sortedBy { it.getDisplayName(Locale.getDefault()).lowercase(Locale.ROOT) }
+    }
     var stock by rememberSaveable { mutableStateOf("0") }
     var leadTimeDays by rememberSaveable { mutableStateOf("7") }
     var safetyStockDays by rememberSaveable { mutableStateOf("7") }
@@ -7611,8 +7977,40 @@ catch (error: Exception) {
         if (imageUri != null) {
             Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
         }
-        Field("Costo (${BusinessCurrency.symbol()})", cost, { cost = it }, KeyboardType.Decimal)
-        Field("Precio de venta (${BusinessCurrency.symbol()})", price, { price = it }, KeyboardType.Decimal)
+        Field("Costo (${costCurrencyCode})", cost, { cost = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { costCurrencyMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del costo: $costCurrencyCode", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = costCurrencyMenuExpanded, onDismissRequest = { costCurrencyMenuExpanded = false }) {
+                productCurrencies.forEach { currency ->
+                    DropdownMenuItem(
+                        text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                        onClick = { costCurrencyCode = currency.currencyCode; costCurrencyMenuExpanded = false }
+                    )
+                }
+            }
+        }
+        Field("Precio de venta (${priceCurrencyCode})", price, { price = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { priceCurrencyMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del precio: $priceCurrencyCode", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = priceCurrencyMenuExpanded, onDismissRequest = { priceCurrencyMenuExpanded = false }) {
+                productCurrencies.forEach { currency ->
+                    DropdownMenuItem(
+                        text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                        onClick = { priceCurrencyCode = currency.currencyCode; priceCurrencyMenuExpanded = false }
+                    )
+                }
+            }
+        }
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
@@ -7636,8 +8034,8 @@ catch (error: Exception) {
             formError = null
             scope.launch {
                 try {
-                    save(sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
-                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    save(sku, additionalBarcodes, name, description, cost, price, costCurrencyCode, priceCurrencyCode, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
+                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; costCurrencyCode = BusinessCurrency.code; priceCurrencyCode = BusinessCurrency.code; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
@@ -8322,6 +8720,45 @@ private fun BankAccountPicker(
     }
 }
 
+internal fun bankTransferAccountDisplayName(
+    account: BankAccountBalanceRow?,
+    accountId: String?,
+    isCashSide: Boolean,
+    role: String
+): String = when {
+    account != null -> "${account.bankName} · ${account.accountName}" +
+        if (account.active) "" else " · Inactiva"
+    accountId == null && isCashSide -> "Caja"
+    accountId == null -> "Cuenta bancaria de $role no identificada"
+    else -> "Cuenta bancaria no disponible (${accountId.take(8)})"
+}
+
+internal fun canReverseCashBankTransfer(
+    transfer: CashBankTransferEntity,
+    knownBankAccountIds: Set<String>,
+    bankAccountCurrencies: Map<String, String> = emptyMap()
+): Boolean {
+    fun isKnownAccount(id: String?): Boolean =
+        !id.isNullOrBlank() && id in knownBankAccountIds
+
+    // A reversal is already the compensating entry; never offer a second reversal.
+    if (transfer.reversalOfTransferId != null || transfer.amountCents <= 0L) return false
+
+    return when (transfer.direction) {
+        "CASH_TO_BANK" -> isKnownAccount(transfer.destinationBankAccountId)
+        "BANK_TO_CASH" -> isKnownAccount(transfer.sourceBankAccountId)
+        "BANK_TO_BANK" -> {
+            val sourceId = transfer.sourceBankAccountId
+            val destinationId = transfer.destinationBankAccountId
+            val sourceCurrency = sourceId?.let { bankAccountCurrencies[it] }
+            val destinationCurrency = destinationId?.let { bankAccountCurrencies[it] }
+            isKnownAccount(sourceId) && isKnownAccount(destinationId) && sourceId != destinationId &&
+                sourceCurrency != null && sourceCurrency == destinationCurrency
+        }
+        else -> false
+    }
+}
+
 @Composable
 private fun CashBankTransferEditor(
     accounts: List<BankAccountEntity>,
@@ -8446,9 +8883,37 @@ private fun CashBankTransferEditor(
 }
 
 @Composable
+private fun UnassignedCashOpeningHistory(history: List<CashOpeningBalanceEntity>) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    if (history.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PanelCard(
+                "Aperturas históricas sin moneda identificada",
+                "Estos saldos se conservan como registros sin asignar. No se atribuyen a DOP ni USD y no se suman al efectivo disponible de una moneda."
+            )
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Ver registros sin moneda", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (expanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (expanded) history.forEach { entry ->
+                PanelCard(
+                    "${entry.businessDate} · ${money(entry.amountCents, null)}",
+                    (entry.note.ifBlank { "Apertura histórica sin moneda" }) + " · " + entry.createdAt.take(16)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CashOpeningBalanceEditor(
     history: List<CashOpeningBalanceEntity>,
-    save: suspend (String, String, String, String) -> Unit
+    currencyCode: String,
+    save: suspend (String, String, String, String, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
@@ -8459,11 +8924,25 @@ private fun CashOpeningBalanceEditor(
     var error by remember { mutableStateOf<String?>(null) }
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(currencyCode) {
+        operationId = UUID.randomUUID().toString()
+        amount = ""
+        note = ""
+        formExpanded = false
+        error = null
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollapsibleEditorCard("Saldo inicial de caja", "Registra este dato una sola vez cuando comiences a controlar el efectivo. Las ventas y cobros seguirán actualizando el saldo automáticamente.", formExpanded, { formExpanded = it }) {
+        CollapsibleEditorCard(
+            "Saldo inicial de caja · $currencyCode",
+            "Registra la apertura en la moneda seleccionada. Las ventas y cobros seguirán actualizando el saldo de esa moneda automáticamente.",
+            formExpanded,
+            { formExpanded = it }
+        ) {
             Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
             Field(
-                "Efectivo al abrir (${BusinessCurrency.symbol()})",
+                "Efectivo al abrir ($currencyCode)",
                 amount,
                 { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                 KeyboardType.Decimal
@@ -8473,11 +8952,16 @@ private fun CashOpeningBalanceEditor(
             Button(
                 enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
                 onClick = {
+                    val requestId = operationId
+                    val requestedDate = businessDate
+                    val requestedAmount = amount
+                    val requestedNote = note
+                    val requestedCurrency = currencyCode
                     busy = true
                     error = null
                     scope.launch {
                         try {
-                            save(operationId, businessDate, amount, note)
+                            save(requestId, requestedDate, requestedAmount, requestedNote, requestedCurrency)
                             operationId = UUID.randomUUID().toString()
                             amount = ""
                             note = ""
@@ -8501,81 +8985,12 @@ private fun CashOpeningBalanceEditor(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Historial de aperturas recientes", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             if (historyExpanded) history.forEach { entry ->
                 PanelCard(
-                    "${entry.businessDate} · ${money(entry.amountCents)}",
-                    (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BankOpeningBalanceEditor(
-    history: List<BankOpeningBalanceEntity>,
-    save: suspend (String, String, String, String) -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var businessDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var formExpanded by rememberSaveable { mutableStateOf(false) }
-    var historyExpanded by rememberSaveable { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollapsibleEditorCard("Saldo global de banco sin asignar", "Conserva el saldo bancario histórico que todavía no pertenece a una cuenta concreta. Para aperturas individuales, registra el saldo dentro de cada cuenta bancaria.", formExpanded, { formExpanded = it }) {
-            Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
-            Field(
-                "Saldo global sin asignar (${BusinessCurrency.symbol()})",
-                amount,
-                { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                KeyboardType.Decimal
-            )
-            Field("Nota (opcional)", note, { note = it })
-            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-            Button(
-                enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
-                onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        try {
-                            save(operationId, businessDate, amount, note)
-                            operationId = UUID.randomUUID().toString()
-                            amount = ""
-                            note = ""
-                            formExpanded = false
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                        catch (failure: Exception) {
-                            error = failure.message ?: "No se pudo registrar el saldo inicial."
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-            ) { Text(if (busy) "Guardando…" else "Registrar saldo global sin asignar", fontWeight = FontWeight.Bold) }
-        }
-        if (history.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-            if (historyExpanded) history.forEach { entry ->
-                PanelCard(
-                    "${entry.businessDate} · ${money(entry.amountCents)}",
+                    "${entry.businessDate} · ${money(entry.amountCents, entry.currencyCode)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
                 )
             }
@@ -9351,6 +9766,7 @@ private fun PendingManagementCard(
     destination: Section,
     overdue: Long,
     upcoming: Long,
+    currencyCode: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -9395,7 +9811,7 @@ private fun PendingManagementCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    money(amount),
+                    money(amount, currencyCode),
                     color = accent,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -9405,7 +9821,7 @@ private fun PendingManagementCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Vencido  ${money(overdue)}",
+                    "Vencido  ${money(overdue, currencyCode)}",
                     color = if (overdue > 0L) Red else Muted,
                     fontSize = 10.sp,
                     modifier = Modifier.weight(1f),
@@ -9413,7 +9829,7 @@ private fun PendingManagementCard(
                     softWrap = false
                 )
                 Text(
-                    "Por vencer  ${money(upcoming)}",
+                    "Por vencer  ${money(upcoming, currencyCode)}",
                     color = Blue,
                     fontSize = 10.sp,
                     modifier = Modifier.weight(1f),
@@ -9680,184 +10096,25 @@ private fun PrimordiaSynBrandExperience(
                 moveTo(-w * .12f, h * .20f)
                 cubicTo(w * .18f, h * .02f, w * .58f, h * .34f, w * 1.12f, h * .12f)
             }
-            drawPath(cyanWave, Color(0xFF16D9FF).copy(alpha = .20f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.dp.toPx()))
+            drawPath(cyanWave, Color(0xFF16D9FF).copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
             val goldWave = androidx.compose.ui.graphics.Path().apply {
                 moveTo(-w * .1f, h * .82f)
                 cubicTo(w * .28f, h * .62f, w * .66f, h * 1.02f, w * 1.1f, h * .78f)
             }
-            drawPath(goldWave, Color(0xFFFFC45C).copy(alpha = .22f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
+            drawPath(goldWave, Color(0xFFFFC45C).copy(alpha = .18f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
         }
         Column(
             Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
         ) {
-            Canvas(Modifier.fillMaxWidth().height(if (compact) 250.dp else 330.dp)) {
-                val w = size.width
-                val h = size.height
-                val cx = w * .5f
-                val green = Color(0xFF55F0A5)
-                val mint = Color(0xFF31E6C4)
-                val aqua = Color(0xFF36DFF2)
-                val blue = Color(0xFF398CFF)
-                val gold = Color(0xFFFFC85C)
-                val center = androidx.compose.ui.geometry.Offset(cx, h * .51f)
-
-                // Halo central: el árbol nace de un núcleo luminoso, no de una silueta de cerebro.
-                drawCircle(Color(0xFF20D9D0).copy(alpha = .10f), w * .23f, center)
-                drawCircle(Color(0xFF38CFFF).copy(alpha = .08f), w * .17f, center)
-                drawCircle(Color(0xFFB7FFE8).copy(alpha = .22f), w * .035f, center)
-
-                // Copa amplia y reconocible: follaje luminoso en capas, no solo líneas de tronco.
-                fun leaf(x: Float, y: Float, rx: Float, ry: Float, color: Color) {
-                    val rect = androidx.compose.ui.geometry.Offset(x - rx, y - ry)
-                    val leafSize = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f)
-                    drawOval(color.copy(alpha = .17f), topLeft = rect, size = leafSize)
-                    drawOval(color.copy(alpha = .72f), topLeft = androidx.compose.ui.geometry.Offset(x - rx * .72f, y - ry * .72f),
-                        size = androidx.compose.ui.geometry.Size(rx * 1.44f, ry * 1.44f))
-                    drawOval(Color.White.copy(alpha = .20f), topLeft = androidx.compose.ui.geometry.Offset(x - rx * .42f, y - ry * .52f),
-                        size = androidx.compose.ui.geometry.Size(rx * .48f, ry * .30f))
-                }
-                // Capas laterales y copa superior para que la silueta se lea como árbol frondoso.
-                leaf(cx, h*.105f, w*.075f, h*.055f, green)
-                leaf(cx-w*.105f, h*.15f, w*.085f, h*.065f, mint)
-                leaf(cx+w*.105f, h*.15f, w*.085f, h*.065f, aqua)
-                leaf(cx-w*.22f, h*.205f, w*.095f, h*.068f, green)
-                leaf(cx+w*.22f, h*.205f, w*.095f, h*.068f, mint)
-                leaf(cx-w*.32f, h*.285f, w*.085f, h*.060f, aqua)
-                leaf(cx+w*.32f, h*.285f, w*.085f, h*.060f, green)
-                leaf(cx-w*.13f, h*.305f, w*.105f, h*.070f, mint)
-                leaf(cx+w*.13f, h*.305f, w*.105f, h*.070f, aqua)
-                leaf(cx-w*.37f, h*.385f, w*.075f, h*.055f, green)
-                leaf(cx+w*.37f, h*.385f, w*.075f, h*.055f, blue)
-                leaf(cx-w*.22f, h*.405f, w*.095f, h*.060f, aqua)
-                leaf(cx+w*.22f, h*.405f, w*.095f, h*.060f, mint)
-                leaf(cx-w*.075f, h*.39f, w*.085f, h*.058f, green)
-                leaf(cx+w*.075f, h*.39f, w*.085f, h*.058f, aqua)
-                leaf(cx-w*.42f, h*.32f, w*.055f, h*.045f, mint)
-                leaf(cx+w*.42f, h*.32f, w*.055f, h*.045f, green)
-                leaf(cx-w*.30f, h*.49f, w*.070f, h*.045f, green)
-                leaf(cx+w*.30f, h*.49f, w*.070f, h*.045f, aqua)
-
-                // Conexiones sinápticas distribuidas por toda la copa.
-                val neuralPoints = listOf(
-                    androidx.compose.ui.geometry.Offset(cx-w*.34f,h*.18f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.20f,h*.23f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.06f,h*.17f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.08f,h*.20f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.25f,h*.16f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.39f,h*.25f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.40f,h*.34f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.22f,h*.36f),
-                    androidx.compose.ui.geometry.Offset(cx,h*.30f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.22f,h*.36f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.40f,h*.36f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.31f,h*.46f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.10f,h*.47f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.12f,h*.47f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.32f,h*.46f)
-                )
-                val neuralEdges = listOf(
-                    0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5,
-                    0 to 6, 1 to 7, 2 to 8, 3 to 8, 4 to 9, 5 to 10,
-                    6 to 7, 7 to 8, 8 to 9, 9 to 10,
-                    6 to 11, 7 to 12, 8 to 12, 8 to 13, 9 to 13, 10 to 14,
-                    11 to 12, 12 to 13, 13 to 14
-                )
-                neuralEdges.forEach { (a, b) ->
-                    drawLine(Color(0xFF9AFBEA).copy(alpha = .48f), neuralPoints[a], neuralPoints[b],
-                        strokeWidth = 1.15.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-                neuralPoints.forEachIndexed { index, point ->
-                    val tint = if (index % 3 == 0) green else if (index % 3 == 1) aqua else blue
-                    drawCircle(tint.copy(alpha = .24f), 5.2.dp.toPx(), point)
-                    drawCircle(tint, 1.9.dp.toPx(), point)
-                    drawCircle(Color.White.copy(alpha = .82f), .7.dp.toPx(), point)
-                }
-
-                fun curve(
-                    sx: Float, sy: Float, c1x: Float, c1y: Float,
-                    c2x: Float, c2y: Float, ex: Float, ey: Float,
-                    color: Color, width: Float
-                ) {
-                    val p = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(sx, sy)
-                        cubicTo(c1x, c1y, c2x, c2y, ex, ey)
-                    }
-                    drawPath(p, color.copy(alpha = .16f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = width * 3.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        ))
-                    drawPath(p, color,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = width, cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        ))
-                }
-                fun node(x: Float, y: Float, color: Color, r: Float = 3.2f) {
-                    val pt = androidx.compose.ui.geometry.Offset(x, y)
-                    drawCircle(color.copy(alpha = .20f), r * 3.4f, pt)
-                    drawCircle(color, r, pt)
-                    drawCircle(Color.White.copy(alpha = .72f), r * .38f, pt)
-                }
-
-                val trunkBase = h * .79f
-                val crown = h * .10f
-                // Tronco principal con bifurcación orgánica.
-                curve(cx, trunkBase, cx - w*.025f, h*.61f, cx + w*.025f, h*.35f, cx, crown, mint, 7.0f)
-                curve(cx-w*.012f,h*.61f,cx-w*.075f,h*.48f,cx-w*.13f,h*.39f,cx-w*.20f,h*.27f,green,4.2f)
-                curve(cx+w*.012f,h*.59f,cx+w*.075f,h*.46f,cx+w*.14f,h*.37f,cx+w*.21f,h*.25f,aqua,4.2f)
-
-                // Ramas superiores: varias bifurcaciones finas y ramificaciones secundarias.
-                curve(cx-w*.20f,h*.27f,cx-w*.25f,h*.20f,cx-w*.30f,h*.17f,cx-w*.35f,h*.12f,green,2.8f)
-                curve(cx-w*.20f,h*.27f,cx-w*.28f,h*.29f,cx-w*.34f,h*.28f,cx-w*.39f,h*.31f,aqua,2.6f)
-                curve(cx-w*.35f,h*.12f,cx-w*.38f,h*.08f,cx-w*.40f,h*.07f,cx-w*.43f,h*.045f,green,1.8f)
-                curve(cx-w*.35f,h*.12f,cx-w*.34f,h*.07f,cx-w*.32f,h*.05f,cx-w*.30f,h*.035f,aqua,1.8f)
-                curve(cx-w*.39f,h*.31f,cx-w*.42f,h*.27f,cx-w*.44f,h*.25f,cx-w*.46f,h*.22f,blue,1.8f)
-                curve(cx-w*.39f,h*.31f,cx-w*.43f,h*.33f,cx-w*.45f,h*.35f,cx-w*.47f,h*.37f,aqua,1.8f)
-
-                curve(cx+w*.21f,h*.25f,cx+w*.27f,h*.18f,cx+w*.32f,h*.14f,cx+w*.37f,h*.10f,aqua,2.8f)
-                curve(cx+w*.21f,h*.25f,cx+w*.29f,h*.28f,cx+w*.35f,h*.27f,cx+w*.40f,h*.30f,green,2.6f)
-                curve(cx+w*.37f,h*.10f,cx+w*.40f,h*.07f,cx+w*.42f,h*.055f,cx+w*.45f,h*.035f,aqua,1.8f)
-                curve(cx+w*.37f,h*.10f,cx+w*.36f,h*.06f,cx+w*.34f,h*.045f,cx+w*.32f,h*.025f,green,1.8f)
-                curve(cx+w*.40f,h*.30f,cx+w*.43f,h*.26f,cx+w*.45f,h*.24f,cx+w*.47f,h*.21f,blue,1.8f)
-                curve(cx+w*.40f,h*.30f,cx+w*.43f,h*.33f,cx+w*.46f,h*.35f,cx+w*.48f,h*.37f,aqua,1.8f)
-
-                // Ramas intermedias y brotes laterales para dar volumen de árbol.
-                curve(cx-w*.07f,h*.45f,cx-w*.16f,h*.40f,cx-w*.23f,h*.42f,cx-w*.31f,h*.43f,mint,2.5f)
-                curve(cx-w*.31f,h*.43f,cx-w*.35f,h*.40f,cx-w*.38f,h*.39f,cx-w*.41f,h*.36f,green,1.7f)
-                curve(cx-w*.31f,h*.43f,cx-w*.36f,h*.46f,cx-w*.39f,h*.48f,cx-w*.42f,h*.50f,aqua,1.7f)
-                curve(cx+w*.07f,h*.44f,cx+w*.16f,h*.39f,cx+w*.24f,h*.41f,cx+w*.32f,h*.42f,aqua,2.5f)
-                curve(cx+w*.32f,h*.42f,cx+w*.36f,h*.39f,cx+w*.39f,h*.37f,cx+w*.42f,h*.34f,green,1.7f)
-                curve(cx+w*.32f,h*.42f,cx+w*.36f,h*.45f,cx+w*.40f,h*.47f,cx+w*.43f,h*.49f,blue,1.7f)
-
-                // Filamentos tipo red sináptica: conexiones delicadas entre puntas y nodos.
-                curve(cx-w*.43f,h*.045f,cx-w*.35f,h*.15f,cx-w*.19f,h*.17f,cx-w*.08f,h*.23f,blue,1.15f)
-                curve(cx+w*.45f,h*.035f,cx+w*.34f,h*.14f,cx+w*.18f,h*.17f,cx+w*.08f,h*.23f,mint,1.15f)
-                curve(cx-w*.46f,h*.22f,cx-w*.31f,h*.32f,cx-w*.18f,h*.30f,cx-w*.08f,h*.34f,aqua,1.1f)
-                curve(cx+w*.47f,h*.21f,cx+w*.31f,h*.31f,cx+w*.18f,h*.30f,cx+w*.08f,h*.34f,blue,1.1f)
-
-                // Raíces visibles, ramificadas y doradas.
-                curve(cx,trunkBase,cx-w*.035f,h*.84f,cx-w*.10f,h*.90f,cx-w*.18f,h*.96f,gold,4.0f)
-                curve(cx-w*.18f,h*.96f,cx-w*.27f,h*.98f,cx-w*.34f,h*.97f,cx-w*.42f,h*.99f,gold,2.1f)
-                curve(cx-w*.18f,h*.96f,cx-w*.22f,h*.99f,cx-w*.24f,h*.995f,cx-w*.28f,h*.995f,gold,1.7f)
-                curve(cx,trunkBase,cx+w*.04f,h*.84f,cx+w*.11f,h*.90f,cx+w*.19f,h*.96f,gold,4.0f)
-                curve(cx+w*.19f,h*.96f,cx+w*.28f,h*.98f,cx+w*.35f,h*.97f,cx+w*.43f,h*.99f,gold,2.1f)
-                curve(cx+w*.19f,h*.96f,cx+w*.23f,h*.99f,cx+w*.26f,h*.995f,cx+w*.30f,h*.995f,gold,1.7f)
-                curve(cx-w*.04f,h*.84f,cx-w*.10f,h*.88f,cx-w*.13f,h*.92f,cx-w*.14f,h*.97f,gold,1.8f)
-                curve(cx+w*.04f,h*.84f,cx+w*.10f,h*.88f,cx+w*.14f,h*.92f,cx+w*.15f,h*.97f,gold,1.8f)
-
-                listOf(
-                    Triple(cx,h*.10f,green), Triple(cx-w*.20f,h*.27f,mint),
-                    Triple(cx+w*.21f,h*.25f,aqua), Triple(cx-w*.35f,h*.12f,green),
-                    Triple(cx+w*.37f,h*.10f,aqua), Triple(cx-w*.39f,h*.31f,blue),
-                    Triple(cx+w*.40f,h*.30f,green), Triple(cx-w*.31f,h*.43f,mint),
-                    Triple(cx+w*.32f,h*.42f,aqua), Triple(cx-w*.43f,h*.045f,green),
-                    Triple(cx+w*.45f,h*.035f,aqua), Triple(cx-w*.46f,h*.22f,blue),
-                    Triple(cx+w*.47f,h*.21f,blue), Triple(cx-w*.42f,h*.50f,aqua),
-                    Triple(cx+w*.43f,h*.49f,blue)
-                ).forEach { (x,y,c) -> node(x,y,c,2.7f) }
+            Box(
+                Modifier.fillMaxWidth().height(if (compact) 210.dp else 270.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                PrimordiaSynBrandMark(if (compact) 176.dp else 224.dp)
             }
             Text("PrimordiaSyn", color = Color.White,
                 fontSize = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.Black,
@@ -9868,7 +10125,7 @@ private fun PrimordiaSynBrandExperience(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
             Box(Modifier.width(76.dp).height(2.dp).background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    listOf(Color(0xFF36E6A0), Color(0xFF16D9FF), Color(0xFFFFC45C))
+                    listOf(Color(0xFF31DCCB), Color(0xFF16D9FF), Color(0xFFFFC85C))
                 ), RoundedCornerShape(2.dp)
             ))
             if (businessName.isNotBlank()) Text(businessName.trim(), color = Color.White,
@@ -9888,6 +10145,7 @@ private fun PrimordiaSynBrandExperience(
         }
     }
 }
+
 @Composable
 private fun Header(profile: BusinessProfile) {
     val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
@@ -10031,57 +10289,70 @@ private fun PrimordiaSynBrandMark(size: Dp) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize().padding(size * 0.10f)) {
+        Canvas(Modifier.fillMaxSize().padding(size * 0.12f)) {
             val w = this.size.width
             val h = this.size.height
-            val cx = w * .5f
-            val green = Color(0xFF55F0A5)
-            val aqua = Color(0xFF36DFF2)
-            val mint = Color(0xFF31E6C4)
-            val gold = Color(0xFFFFC85C)
-            fun branch(sx: Float, sy: Float, ex: Float, ey: Float, color: Color, width: Float) {
-                drawLine(color.copy(alpha = .24f), androidx.compose.ui.geometry.Offset(sx, sy),
-                    androidx.compose.ui.geometry.Offset(ex, ey), width * 3f,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(color, androidx.compose.ui.geometry.Offset(sx, sy),
-                    androidx.compose.ui.geometry.Offset(ex, ey), width,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val shield = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .22f, h * .08f)
+                lineTo(w * .78f, h * .08f)
+                lineTo(w * .92f, h * .23f)
+                lineTo(w * .84f, h * .72f)
+                lineTo(w * .50f, h * .94f)
+                lineTo(w * .16f, h * .72f)
+                lineTo(w * .08f, h * .23f)
+                close()
             }
-            fun leaf(x: Float, y: Float, rx: Float, ry: Float, color: Color) {
-                drawOval(color.copy(alpha = .24f),
-                    topLeft = androidx.compose.ui.geometry.Offset(x-rx, y-ry),
-                    size = androidx.compose.ui.geometry.Size(rx*2f, ry*2f))
-                drawOval(color,
-                    topLeft = androidx.compose.ui.geometry.Offset(x-rx*.55f, y-ry*.55f),
-                    size = androidx.compose.ui.geometry.Size(rx*1.1f, ry*1.1f))
+            drawPath(shield, Color(0xFF31DCCB).copy(alpha = .10f))
+            drawPath(
+                shield,
+                Color(0xFF62E8E2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.025f).dp.toPx()
+                )
+            )
+            val inner = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .29f, h * .17f)
+                lineTo(w * .71f, h * .17f)
+                lineTo(w * .82f, h * .27f)
+                lineTo(w * .75f, h * .66f)
+                lineTo(w * .50f, h * .82f)
+                lineTo(w * .25f, h * .66f)
+                lineTo(w * .18f, h * .27f)
+                close()
             }
-            // Copa frondosa con silueta arbórea y nodos tecnológicos.
-            listOf(
-                Triple(cx,h*.17f,green), Triple(cx-w*.19f,h*.25f,mint),
-                Triple(cx+w*.19f,h*.25f,aqua), Triple(cx-w*.31f,h*.39f,green),
-                Triple(cx-w*.12f,h*.39f,aqua), Triple(cx+w*.12f,h*.39f,mint),
-                Triple(cx+w*.31f,h*.39f,green), Triple(cx-w*.23f,h*.52f,aqua),
-                Triple(cx+w*.23f,h*.52f,mint)
-            ).forEach { (x,y,c) -> leaf(x,y,w*.105f,h*.105f,c) }
-            branch(cx,h*.82f,cx,h*.34f,mint,w*.035f)
-            branch(cx,h*.51f,cx-w*.19f,h*.31f,green,w*.022f)
-            branch(cx-w*.19f,h*.31f,cx-w*.34f,h*.20f,aqua,w*.016f)
-            branch(cx-w*.19f,h*.31f,cx-w*.38f,h*.42f,mint,w*.016f)
-            branch(cx,h*.51f,cx+w*.19f,h*.31f,aqua,w*.022f)
-            branch(cx+w*.19f,h*.31f,cx+w*.34f,h*.20f,green,w*.016f)
-            branch(cx+w*.19f,h*.31f,cx+w*.38f,h*.42f,aqua,w*.016f)
-            branch(cx,h*.82f,cx-w*.20f,h*.94f,gold,w*.018f)
-            branch(cx,h*.82f,cx+w*.20f,h*.94f,gold,w*.018f)
-            listOf(
-                androidx.compose.ui.geometry.Offset(cx,h*.17f),
-                androidx.compose.ui.geometry.Offset(cx-w*.34f,h*.20f),
-                androidx.compose.ui.geometry.Offset(cx+w*.34f,h*.20f),
-                androidx.compose.ui.geometry.Offset(cx-w*.38f,h*.42f),
-                androidx.compose.ui.geometry.Offset(cx+w*.38f,h*.42f)
-            ).forEach { p ->
-                drawCircle(Color.White.copy(alpha=.9f),w*.018f,p)
-                drawCircle(aqua.copy(alpha=.45f),w*.045f,p)
-            }
+            drawPath(
+                inner,
+                Color.White.copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.009f).dp.toPx()
+                )
+            )
+            drawLine(
+                Color(0xFFFFC85C),
+                androidx.compose.ui.geometry.Offset(w * .34f, h * .78f),
+                androidx.compose.ui.geometry.Offset(w * .66f, h * .78f),
+                strokeWidth = (size.value * 0.018f).dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "P",
+                color = Color(0xFF62E8E2),
+                fontSize = (size.value * 0.43f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            )
+            Text(
+                "S",
+                color = Color(0xFFFFC85C),
+                fontSize = (size.value * 0.43f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            )
         }
     }
 }
@@ -10404,6 +10675,27 @@ private fun milli(value: String): Long {
 }
 
 private fun money(value: Long): String = BusinessCurrency.format(value)
+
+/**
+ * Formats an amount using the currency recorded on its originating operation.
+ * A missing historical currency is deliberately rendered without a currency
+ * symbol so it cannot be mistaken for the current business currency.
+ */
+private fun money(value: Long, currencyCode: String?): String {
+    val amount = BigDecimal.valueOf(value, 2)
+    val code = currencyCode?.trim()?.uppercase(Locale.ROOT)
+    val currency = code?.let { runCatching { Currency.getInstance(it) }.getOrNull() }
+    val formatter = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    if (currency == null) return formatter.format(amount)
+    return NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+        this.currency = currency
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(amount)
+}
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 

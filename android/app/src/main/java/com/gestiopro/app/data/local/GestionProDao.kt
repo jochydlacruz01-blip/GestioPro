@@ -14,6 +14,31 @@ import com.gestiopro.app.domain.calculateProportionalAmountCents
 import java.math.BigInteger
 import java.util.UUID
 
+private fun requireValidOperationCurrency(operationCurrency: String?, operationLabel: String): String {
+    val code = operationCurrency?.trim()?.uppercase(java.util.Locale.ROOT)
+    require(!code.isNullOrBlank()) { "La moneda de $operationLabel es obligatoria para una operación nueva." }
+    val currency = runCatching { java.util.Currency.getInstance(code) }.getOrNull()
+    require(currency != null && currency.currencyCode == code) {
+        "La moneda de $operationLabel no es un código ISO 4217 válido."
+    }
+    require(currency.defaultFractionDigits == 2) {
+        "La moneda de $operationLabel debe admitir exactamente dos decimales mientras el almacenamiento use centavos."
+    }
+    return code
+}
+
+private fun requireBankCurrencyMatch(
+    account: BankAccountEntity,
+    operationCurrency: String?,
+    operationLabel: String
+) {
+    val operationCode = requireValidOperationCurrency(operationCurrency, operationLabel)
+    val accountCode = requireValidOperationCurrency(account.currency, "la cuenta bancaria")
+    require(operationCode == accountCode) {
+        "La moneda de $operationLabel ($operationCode) no coincide con la cuenta bancaria ($accountCode). No se realiza conversión automática."
+    }
+}
+
 /** Identifies the phase that failed while atomically saving a purchase. */
 class PurchaseSaveException(
     val stage: String,
@@ -32,9 +57,10 @@ class SaleSaveException(
     cause
 )
 
-data class MonthlyAmount(val month: String, val totalCents: Long)
+data class MonthlyAmount(val month: String, val totalCents: Long, val currencyCode: String? = null)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
+data class PeriodCurrencyStatus(val knownCurrencyCount: Int, val unknownEntries: Int, val currencyCode: String? = null)
 data class PeriodReport(
     val salesCents: Long,
     val collectionsCents: Long,
@@ -83,15 +109,50 @@ data class BankAccountBalanceRow(
     val openingBusinessDate: String?,
     val availableCents: Long
 )
+
+data class BankCurrencyBalance(val currency: String, val availableCents: Long)
+
+/** Aggregates only account-assigned balances; currencies are never converted or combined. */
+fun aggregateBankBalancesByCurrency(rows: List<BankAccountBalanceRow>): List<BankCurrencyBalance> =
+    rows.groupBy { it.currency.trim().uppercase() }
+        .toSortedMap()
+        .map { (currency, accounts) ->
+            require(currency.isNotBlank()) { "La moneda de una cuenta bancaria no puede estar vacía." }
+            BankCurrencyBalance(
+                currency = currency,
+                availableCents = accounts.fold(0L) { total, account -> Math.addExact(total, account.availableCents) }
+            )
+        }
 data class BankMovementRow(
     val occurredAt: String,
     val operationType: String,
     val referenceId: String,
+    val sourceType: String = "",
     val counterparty: String,
     val details: String,
     val amountCents: Long,
     val impactCents: Long,
     val balanceAfterCents: Long
+)
+fun sameBankMovementOrigin(legacy: BankMovementRow, assigned: BankAccountHistoryRow): Boolean =
+    legacy.sourceType.isNotBlank() && legacy.sourceType == assigned.sourceType &&
+        legacy.referenceId == assigned.referenceId
+
+data class BankAccountHistoryRow(
+    val accountId: String,
+    val bankName: String,
+    val accountName: String,
+    val currency: String,
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val sourceType: String = "",
+    val description: String,
+    val impactCents: Long,
+    val openingBalanceCents: Long,
+    val balanceAfterCents: Long,
+    val reversalOfReferenceId: String? = null,
+    val reversedByReferenceId: String? = null
 )
 data class AccountStatementPageRow(
     val occurredAt: String,
@@ -132,7 +193,9 @@ data class ReportTransactionRow(
     val amountCents: Long,
     val cashImpactCents: Long,
     val balanceImpactCents: Long,
-    val status: String
+    val status: String,
+    /** Currency inherited from the originating document; null means unverified or unavailable. */
+    val currencyCode: String? = null
 )
 
 data class InventoryMovementReportRow(
@@ -149,7 +212,9 @@ data class InventoryMovementReportRow(
     val sourceId: String?,
     val createdAt: String,
     val costBeforeCents: Long?,
-    val costAfterCents: Long?
+    val costAfterCents: Long?,
+    /** Null means the movement's historical cost currency is unverified. */
+    val costCurrencyCode: String? = null
 )
 
 data class ReceivableAgingRow(
@@ -162,7 +227,9 @@ data class ReceivableAgingRow(
     val paidCents: Long,
     val balanceCents: Long,
     val overdueDays: Int,
-    val sourceType: String = "Factura"
+    val sourceType: String = "Factura",
+    /** Null means the source currency has not been verified; never infer from the business profile. */
+    val currencyCode: String? = null
 )
 
 data class PayableAgingRow(
@@ -175,7 +242,9 @@ data class PayableAgingRow(
     val paidCents: Long,
     val balanceCents: Long,
     val overdueDays: Int,
-    val sourceType: String = "Factura"
+    val sourceType: String = "Factura",
+    /** Null means the source currency has not been verified; never infer from the business profile. */
+    val currencyCode: String? = null
 )
 
 data class DashboardSummary(
@@ -204,6 +273,73 @@ abstract class GestionProDao {
     ): BankAccountMovementEntity?
 
     /**
+     * Resolve a payment's bank movement by its deterministic primary key before
+     * trusting its mutable reference columns. A damaged reference must never make
+     * a real transfer look like a legacy cash payment during reversal.
+     */
+    open suspend fun verifiedOriginalPaymentBankMovement(
+        paymentMethod: String,
+        movementId: String,
+        referenceType: String,
+        referenceId: String,
+        movementType: String
+    ): BankAccountMovementEntity? {
+        val byId = bankAccountMovementById(movementId)
+        val byReference = bankAccountMovementByReference(referenceType, referenceId, movementType)
+        if (byId == null) {
+            require(byReference == null) {
+                "La referencia bancaria del pago apunta a un movimiento distinto del identificador original."
+            }
+            return null // Legacy transfers may predate the per-account ledger.
+        }
+        require(paymentMethod == "Transferencia" &&
+            byId.id == movementId &&
+            byId.referenceType == referenceType &&
+            byId.referenceId == referenceId &&
+            byId.movementType == movementType &&
+            byReference?.id == byId.id
+        ) {
+            "El movimiento bancario original no coincide con la identidad del pago."
+        }
+        return byId
+    }
+
+    /**
+     * A payment reversal is only idempotent when its compensating bank-ledger
+     * row is also present and exactly matches the original movement. Legacy
+     * cash payments intentionally have no bank movement and must remain so.
+     */
+    open suspend fun requireExactPaymentReversalMovement(
+        originalMovement: BankAccountMovementEntity?,
+        referenceId: String,
+        reversalType: String,
+        reversedAt: String
+    ) {
+        val existingReversal = bankAccountMovementByReference(
+            reversalType, referenceId, reversalType
+        )
+        if (originalMovement == null) {
+            require(existingReversal == null) {
+                "Existe un movimiento bancario compensatorio sin movimiento original."
+            }
+            return
+        }
+        require(existingReversal != null &&
+            existingReversal.id == reversalType.lowercase().replace('_', '-') + ":" + referenceId &&
+            existingReversal.bankAccountId == originalMovement.bankAccountId &&
+            existingReversal.movementType == reversalType &&
+            existingReversal.referenceType == reversalType &&
+            existingReversal.referenceId == referenceId &&
+            existingReversal.amountCents == -originalMovement.amountCents &&
+            existingReversal.occurredAt == reversedAt &&
+            existingReversal.createdAt == reversedAt &&
+            existingReversal.reversalOfMovementId == originalMovement.id
+        ) {
+            "El movimiento bancario compensatorio no coincide exactamente con la reversión."
+        }
+    }
+
+    /**
      * Persists an explicitly account-linked movement. Callers must invoke this
      * inside the same @Transaction as the originating financial operation.
      * Legacy operations are intentionally not backfilled because their account is unknown.
@@ -224,18 +360,14 @@ abstract class GestionProDao {
         require(account.active || movement.reversalOfMovementId != null) {
             "No se pueden registrar movimientos nuevos en una cuenta bancaria inactiva."
         }
-        val existing = bankAccountMovementByReference(
-            movement.referenceType, movement.referenceId, movement.movementType
-        )
-        if (existing != null) {
-            require(existing.bankAccountId == movement.bankAccountId &&
-                existing.amountCents == movement.amountCents &&
-                existing.occurredAt == movement.occurredAt &&
-                existing.reversalOfMovementId == movement.reversalOfMovementId) {
-                "La referencia bancaria ya existe con datos diferentes."
-            }
-            return
+        // Enforce the cents-based currency contract at the lowest write boundary.
+        // Historical reversals remain exempt so they can compensate legacy rows exactly.
+        if (movement.reversalOfMovementId == null) {
+            requireValidOperationCurrency(account.currency, "la cuenta bancaria")
         }
+        // Revalidate the original even on idempotent retries. Otherwise an existing
+        // compensating row could be accepted after its source movement was removed
+        // or changed in a damaged/imported historical database.
         if (movement.reversalOfMovementId != null) {
             val original = bankAccountMovementById(movement.reversalOfMovementId)
                 ?: throw IllegalArgumentException("No existe el movimiento bancario original que se desea revertir.")
@@ -249,6 +381,20 @@ abstract class GestionProDao {
             require(movement.occurredAt >= original.occurredAt) {
                 "La reversión no puede tener fecha anterior al movimiento original."
             }
+        }
+        val existing = bankAccountMovementByReference(
+            movement.referenceType, movement.referenceId, movement.movementType
+        )
+        if (existing != null) {
+            require(existing.id == movement.id &&
+                existing.bankAccountId == movement.bankAccountId &&
+                existing.amountCents == movement.amountCents &&
+                existing.occurredAt == movement.occurredAt &&
+                existing.createdAt == movement.createdAt &&
+                existing.reversalOfMovementId == movement.reversalOfMovementId) {
+                "La referencia bancaria ya existe con datos diferentes."
+            }
+            return
         }
         insertBankAccountMovement(movement)
     }
@@ -268,14 +414,15 @@ abstract class GestionProDao {
         require(account.accountType in setOf("Ahorro", "Corriente")) {
             "El tipo de cuenta debe ser Ahorro o Corriente."
         }
-        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        val currencyCode = requireValidOperationCurrency(account.currency, "la cuenta bancaria")
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
         insertBankAccount(account.copy(
             bankName = account.bankName.trim(),
             accountName = account.accountName.trim(),
-            accountNumber = account.accountNumber.trim().replace(" ", "")
+            accountNumber = account.accountNumber.trim().replace(" ", ""),
+            currency = currencyCode
         ))
     }
 
@@ -303,7 +450,7 @@ abstract class GestionProDao {
         require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
         require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
         require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
-        require(currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        val currencyCode = requireValidOperationCurrency(currency, "la cuenta bancaria")
         require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
         val existing = bankAccountById(accountId)
             ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
@@ -313,7 +460,7 @@ abstract class GestionProDao {
         val hasTransferHistory = cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59")
             .any { it.sourceBankAccountId == accountId || it.destinationBankAccountId == accountId }
         val hasFinancialHistory = hasOpeningHistory || hasLedgerHistory || hasTransferHistory
-        require(!hasFinancialHistory || existing.currency == currency) {
+        require(!hasFinancialHistory || existing.currency == currencyCode) {
             "No se puede cambiar la moneda de una cuenta con movimientos o saldos. Registra otra cuenta bancaria."
         }
         require(!hasFinancialHistory || existing.accountNumber.isBlank() || existing.accountNumber == normalizedNumber) {
@@ -321,7 +468,7 @@ abstract class GestionProDao {
         }
         val changed = updateBankAccountDetails(
             accountId, bankName.trim(), accountName.trim(),
-            normalizedNumber, accountType, currency, updatedAt
+            normalizedNumber, accountType, currencyCode, updatedAt
         )
         require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
     }
@@ -343,6 +490,9 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity)
 
+    @Query("SELECT * FROM bank_account_opening_balances WHERE id = :openingId LIMIT 1")
+    abstract suspend fun bankAccountOpeningBalanceById(openingId: String): BankAccountOpeningBalanceEntity?
+
     @Transaction
     open suspend fun recordBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity) {
         require(balance.id.isNotBlank() && balance.businessDate.isNotBlank() && balance.createdAt.isNotBlank()) {
@@ -351,10 +501,19 @@ abstract class GestionProDao {
         val openingDate = java.time.LocalDate.parse(balance.businessDate)
         require(!openingDate.isAfter(java.time.LocalDate.now())) { "La fecha de apertura no puede estar en el futuro." }
         require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        val normalizedBalance = balance.copy(note = balance.note.trim())
+        val existing = bankAccountOpeningBalanceById(balance.id)
+        if (existing != null) {
+            require(existing == normalizedBalance) {
+                "El identificador de apertura bancaria ya existe con datos diferentes."
+            }
+            return
+        }
         val account = bankAccountById(balance.bankAccountId)
             ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
         require(account.active) { "No se puede abrir saldo en una cuenta inactiva." }
-        insertBankAccountOpeningBalance(balance.copy(note = balance.note.trim()))
+        requireValidOperationCurrency(account.currency, "la cuenta bancaria de apertura")
+        insertBankAccountOpeningBalance(normalizedBalance)
     }
 
     @Query("SELECT * FROM bank_account_opening_balances WHERE bankAccountId = :accountId ORDER BY businessDate DESC, createdAt DESC")
@@ -371,7 +530,7 @@ abstract class GestionProDao {
                 SELECT opening.amountCents
                 FROM bank_account_opening_balances opening
                 WHERE opening.bankAccountId = account.id
-                  AND opening.businessDate < :endExclusive
+                  AND (opening.businessDate || 'T00:00:00') < :endExclusive
                 ORDER BY opening.businessDate DESC, opening.createdAt DESC
                 LIMIT 1
             ), 0) AS openingBalanceCents,
@@ -379,7 +538,7 @@ abstract class GestionProDao {
                 SELECT opening.businessDate
                 FROM bank_account_opening_balances opening
                 WHERE opening.bankAccountId = account.id
-                  AND opening.businessDate < :endExclusive
+                  AND (opening.businessDate || 'T00:00:00') < :endExclusive
                 ORDER BY opening.businessDate DESC, opening.createdAt DESC
                 LIMIT 1
             ) AS openingBusinessDate,
@@ -387,7 +546,7 @@ abstract class GestionProDao {
                 SELECT opening.amountCents
                 FROM bank_account_opening_balances opening
                 WHERE opening.bankAccountId = account.id
-                  AND opening.businessDate < :endExclusive
+                  AND (opening.businessDate || 'T00:00:00') < :endExclusive
                 ORDER BY opening.businessDate DESC, opening.createdAt DESC
                 LIMIT 1
             ), 0) + COALESCE((
@@ -407,7 +566,7 @@ abstract class GestionProDao {
                     SELECT opening.businessDate || 'T00:00:00'
                     FROM bank_account_opening_balances opening
                     WHERE opening.bankAccountId = account.id
-                      AND opening.businessDate < :endExclusive
+                      AND (opening.businessDate || 'T00:00:00') < :endExclusive
                     ORDER BY opening.businessDate DESC, opening.createdAt DESC
                     LIMIT 1
                 ), '0001-01-01T00:00:00')
@@ -421,7 +580,7 @@ abstract class GestionProDao {
                     SELECT opening.businessDate || 'T00:00:00'
                     FROM bank_account_opening_balances opening
                     WHERE opening.bankAccountId = account.id
-                      AND opening.businessDate < :endExclusive
+                      AND (opening.businessDate || 'T00:00:00') < :endExclusive
                     ORDER BY opening.businessDate DESC, opening.createdAt DESC
                     LIMIT 1
                   ), '0001-01-01T00:00:00')
@@ -432,15 +591,201 @@ abstract class GestionProDao {
     """)
     abstract suspend fun bankAccountBalancesAt(endExclusive: String): List<BankAccountBalanceRow>
 
+    @Query("""
+        SELECT * FROM bank_account_movements
+        WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
+        ORDER BY occurredAt, createdAt, id
+    """)
+    abstract suspend fun bankAccountMovementsBetween(
+        startInclusive: String,
+        endExclusive: String
+    ): List<BankAccountMovementEntity>
+
+    /**
+     * Builds the account-assigned bank history from the same append-only sources
+     * used by bankAccountBalancesAt. Legacy transfers without account IDs remain
+     * outside this result and continue to be shown in the unassigned history.
+     */
+    @Transaction
+    open suspend fun bankAccountHistoryBetween(
+        startInclusive: String,
+        endExclusive: String
+    ): List<BankAccountHistoryRow> {
+        require(startInclusive < endExclusive) { "El rango del historial bancario no es válido." }
+
+        data class Event(
+            val accountId: String,
+            val occurredAt: String,
+            val createdAt: String,
+            val priority: Int,
+            val operationType: String,
+            val referenceId: String,
+            val sourceType: String,
+            val description: String,
+            val impactCents: Long,
+            val resetBalanceToCents: Long? = null,
+            val reversalOfReferenceId: String? = null,
+            val reversedByReferenceId: String? = null
+        )
+
+        val openingSnapshots = bankAccountBalancesAt(startInclusive)
+        val accounts = openingSnapshots.associateBy { it.accountId }
+        val events = mutableListOf<Event>()
+
+        val ledgerMovements = bankAccountMovementsBetween(startInclusive, endExclusive)
+        val reversedLedgerReferences = ledgerMovements
+            .filter { it.reversalOfMovementId != null }
+            .associate { it.reversalOfMovementId!! to it.id }
+        ledgerMovements.forEach { movement ->
+            require(accounts.containsKey(movement.bankAccountId)) {
+                "El historial contiene un movimiento asociado a una cuenta bancaria inexistente."
+            }
+            events += Event(
+                accountId = movement.bankAccountId,
+                occurredAt = movement.occurredAt,
+                createdAt = movement.createdAt,
+                priority = 0,
+                operationType = movement.movementType,
+                referenceId = movement.referenceId,
+                sourceType = movement.referenceType,
+                description = movement.referenceType,
+                impactCents = movement.amountCents,
+                reversalOfReferenceId = movement.reversalOfMovementId,
+                reversedByReferenceId = reversedLedgerReferences[movement.id]
+            )
+        }
+
+        val transfers = cashBankTransferPairsBetween(startInclusive, endExclusive)
+        val reversedTransfers = transfers
+            .filter { it.reversalOfTransferId != null }
+            .associate { it.reversalOfTransferId!! to it.id }
+        transfers.filter { it.occurredAt >= startInclusive && it.occurredAt < endExclusive }.forEach { transfer ->
+            val operation = when {
+                transfer.reversalOfTransferId != null -> "Reversión de transferencia interna"
+                transfer.direction == "CASH_TO_BANK" -> "Depósito desde caja"
+                transfer.direction == "BANK_TO_CASH" -> "Retiro hacia caja"
+                else -> "Transferencia entre cuentas"
+            }
+            val description = transfer.note.ifBlank { operation }
+            val sourceId = transfer.sourceBankAccountId
+            val destinationId = transfer.destinationBankAccountId
+            // A damaged or legacy orphan account ID must not make the entire history
+            // unreadable. Keep any side that still resolves to a real account; the
+            // transfer remains visible in its dedicated history with an unavailable-account label.
+            if (sourceId != null && accounts.containsKey(sourceId)) {
+                events += Event(
+                    accountId = sourceId,
+                    occurredAt = transfer.occurredAt,
+                    createdAt = transfer.createdAt,
+                    priority = 0,
+                    operationType = if (transfer.direction == "BANK_TO_BANK") "Transferencia enviada" else operation,
+                    referenceId = transfer.id,
+                    sourceType = "CASH_BANK_TRANSFER",
+                    description = description,
+                    impactCents = -transfer.amountCents,
+                    reversalOfReferenceId = transfer.reversalOfTransferId,
+                    reversedByReferenceId = reversedTransfers[transfer.id]
+                )
+            }
+            if (destinationId != null && accounts.containsKey(destinationId)) {
+                events += Event(
+                    accountId = destinationId,
+                    occurredAt = transfer.occurredAt,
+                    createdAt = transfer.createdAt,
+                    priority = 0,
+                    operationType = if (transfer.direction == "BANK_TO_BANK") "Transferencia recibida" else operation,
+                    referenceId = transfer.id,
+                    sourceType = "CASH_BANK_TRANSFER",
+                    description = description,
+                    impactCents = transfer.amountCents,
+                    reversalOfReferenceId = transfer.reversalOfTransferId,
+                    reversedByReferenceId = reversedTransfers[transfer.id]
+                )
+            }
+        }
+
+        openingSnapshots.forEach { account ->
+            bankAccountOpeningBalances(account.accountId)
+                // The starting snapshot is exclusive: include an opening effective exactly
+                // at startInclusive as a ledger event so it is not lost at the boundary.
+                .filter { it.businessDate + "T00:00:00" >= startInclusive &&
+                    it.businessDate + "T00:00:00" < endExclusive }
+                .forEach { opening ->
+                    events += Event(
+                        accountId = account.accountId,
+                        occurredAt = opening.businessDate + "T00:00:00",
+                        createdAt = opening.createdAt,
+                        priority = -1,
+                        operationType = "Nuevo saldo inicial",
+                        referenceId = opening.id,
+                        sourceType = "BANK_ACCOUNT_OPENING_BALANCE",
+                        description = opening.note,
+                        impactCents = 0L,
+                        resetBalanceToCents = opening.amountCents
+                    )
+                }
+        }
+
+        val runningBalances = openingSnapshots.associate { it.accountId to it.availableCents }.toMutableMap()
+        val orderedEvents = events.sortedWith(
+            compareBy<Event> { it.occurredAt }
+                .thenBy { it.priority }
+                .thenBy { it.createdAt }
+                .thenBy { it.referenceId }
+                .thenBy { it.accountId }
+        )
+        val history = orderedEvents.map { event ->
+            val before = runningBalances[event.accountId] ?: 0L
+            val impact = event.resetBalanceToCents?.let { Math.subtractExact(it, before) } ?: event.impactCents
+            val after = event.resetBalanceToCents ?: Math.addExact(before, event.impactCents)
+            runningBalances[event.accountId] = after
+            val account = accounts.getValue(event.accountId)
+            BankAccountHistoryRow(
+                accountId = account.accountId,
+                bankName = account.bankName,
+                accountName = account.accountName,
+                currency = account.currency,
+                occurredAt = event.occurredAt,
+                operationType = event.operationType,
+                referenceId = event.referenceId,
+                sourceType = event.sourceType,
+                description = event.description,
+                impactCents = impact,
+                openingBalanceCents = openingSnapshots.first { it.accountId == event.accountId }.availableCents,
+                balanceAfterCents = after,
+                reversalOfReferenceId = event.reversalOfReferenceId,
+                reversedByReferenceId = event.reversedByReferenceId
+            )
+        }
+
+        val expectedBalances = bankAccountBalancesAt(endExclusive).associate { it.accountId to it.availableCents }
+        openingSnapshots.forEach { account ->
+            require(runningBalances[account.accountId] == expectedBalances[account.accountId]) {
+                "El historial de ${account.bankName} · ${account.accountName} no concilia con el saldo del libro bancario."
+            }
+        }
+        return history
+    }
+
     @Transaction
     open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity, cashCurrency: String) {
         require(transfer.direction in setOf("CASH_TO_BANK", "BANK_TO_CASH", "BANK_TO_BANK")) {
             "Tipo de transferencia bancaria no válido."
         }
+        require(transfer.id.isNotBlank()) { "El identificador de la transferencia es obligatorio." }
         require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
         require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
             "La fecha del movimiento es obligatoria."
         }
+        val existing = cashBankTransferById(transfer.id)
+        if (existing != null) {
+            require(existing == transfer) {
+                "El identificador de la transferencia ya existe con datos diferentes."
+            }
+            return
+        }
+        // New internal movements must respect the selected bank/cash currency lock.
+        // Exact retries above remain idempotent even after that period is later closed.
         val sourceId = transfer.sourceBankAccountId
         val destinationId = transfer.destinationBankAccountId
         when (transfer.direction) {
@@ -468,14 +813,19 @@ abstract class GestionProDao {
             bankAccountById(id) ?: throw IllegalArgumentException("Una de las cuentas bancarias seleccionadas ya no existe.")
         }
         require(accounts.all { it.active }) { "No se pueden usar cuentas bancarias inactivas." }
-        require(accounts.map { it.currency }.distinct().size <= 1) {
+        fun normalizedIsoCurrency(value: String): String =
+            requireValidOperationCurrency(value, "la transferencia bancaria")
+        val accountCurrencies = accounts.map { normalizedIsoCurrency(it.currency) }.distinct()
+        require(accountCurrencies.size <= 1) {
             "No se puede transferir directamente entre cuentas de monedas distintas."
         }
         if (transfer.direction != "BANK_TO_BANK") {
-            require(cashCurrency in setOf("DOP", "USD") && accounts.single().currency == cashCurrency) {
+            val normalizedCashCurrency = normalizedIsoCurrency(cashCurrency)
+            require(accountCurrencies.single() == normalizedCashCurrency) {
                 "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
             }
         }
+        requireOpenPeriod(transfer.occurredAt, accountCurrencies.singleOrNull() ?: cashCurrency)
         insertCashBankTransfer(transfer)
     }
 
@@ -484,16 +834,215 @@ abstract class GestionProDao {
 
     @Transaction
     open suspend fun recordCashBankTransfer(transfer: CashBankTransferEntity) {
+        require(transfer.id.isNotBlank()) { "El identificador de la transferencia es obligatorio." }
         require(transfer.direction == "CASH_TO_BANK" || transfer.direction == "BANK_TO_CASH") {
             "Tipo de transferencia interna no válido."
         }
         require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
-        require(transfer.occurredAt.isNotBlank()) { "La fecha del movimiento es obligatoria." }
+        require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
+            "La fecha del movimiento es obligatoria."
+        }
+        require(transfer.sourceBankAccountId == null && transfer.destinationBankAccountId == null) {
+            "Las transferencias vinculadas a cuentas deben registrarse mediante recordBankAccountTransfer()."
+        }
+
+        // This compatibility path is limited to historical transfers with no identified account.
+        // Legacy callers can safely retry after an uncertain response. Reuse the
+        // operation only when its complete persisted payload is identical.
+        val existing = cashBankTransferById(transfer.id)
+        if (existing != null) {
+            require(existing == transfer) {
+                "El identificador de la transferencia ya existe con datos diferentes."
+            }
+            return
+        }
+        requireOpenPeriod(transfer.occurredAt)
         insertCashBankTransfer(transfer)
+    }
+
+    @Query("SELECT * FROM cash_bank_transfers WHERE id = :transferId LIMIT 1")
+    abstract suspend fun cashBankTransferById(transferId: String): CashBankTransferEntity?
+
+    @Query("SELECT * FROM cash_bank_transfers WHERE reversalOfTransferId = :originalTransferId LIMIT 1")
+    abstract suspend fun cashBankTransferReversal(originalTransferId: String): CashBankTransferEntity?
+
+    /** Appends an exact inverse transfer; the original remains immutable. */
+    @Transaction
+    open suspend fun reverseCashBankTransfer(
+        originalTransferId: String,
+        reversalId: String,
+        reversedAt: String,
+        reason: String
+    ): CashBankTransferEntity {
+        require(reversalId.isNotBlank()) { "El identificador de la reversión es obligatorio." }
+        require(reversedAt.isNotBlank()) { "La fecha de reversión es obligatoria." }
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val reversalDate = parseBusinessDate(reversedAt)
+        val original = cashBankTransferById(originalTransferId)
+            ?: throw IllegalArgumentException("No existe la transferencia que deseas revertir.")
+        require(original.amountCents > 0L) {
+            "La transferencia original tiene un importe inválido y no puede revertirse."
+        }
+        require(original.reversalOfTransferId == null) {
+            "No se permite revertir una reversión bancaria."
+        }
+        val originalOccurredAt = runCatching { java.time.LocalDateTime.parse(original.occurredAt) }
+            .getOrElse { parseBusinessDate(original.occurredAt).atStartOfDay() }
+        val reversalOccurredAt = runCatching { java.time.LocalDateTime.parse(reversedAt) }
+            .getOrElse { reversalDate.atStartOfDay() }
+        require(!reversalOccurredAt.isBefore(originalOccurredAt)) {
+            "La reversión no puede tener fecha anterior al movimiento original."
+        }
+        val reasonText = reason.trim()
+        require(
+            when (original.direction) {
+                "CASH_TO_BANK" -> !original.destinationBankAccountId.isNullOrBlank()
+                "BANK_TO_CASH" -> !original.sourceBankAccountId.isNullOrBlank()
+                "BANK_TO_BANK" -> !original.sourceBankAccountId.isNullOrBlank() &&
+                    !original.destinationBankAccountId.isNullOrBlank() &&
+                    original.sourceBankAccountId != original.destinationBankAccountId
+                else -> false
+            }
+        ) { "No se pueden revertir transferencias históricas sin cuentas bancarias identificadas y distintas." }
+        // Resolve every referenced bank account before creating the reversal.
+        // Historical rows can contain non-null IDs that no longer resolve; checking
+        // only the two-account direction left CASH_TO_BANK/BANK_TO_CASH vulnerable.
+        when (original.direction) {
+            "CASH_TO_BANK" -> {
+                val destination = bankAccountById(original.destinationBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
+                require(destination.id == original.destinationBankAccountId)
+            }
+            "BANK_TO_CASH" -> {
+                val source = bankAccountById(original.sourceBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
+                require(source.id == original.sourceBankAccountId)
+            }
+            "BANK_TO_BANK" -> {
+                val sourceAccount = bankAccountById(original.sourceBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
+                val destinationAccount = bankAccountById(original.destinationBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
+                require(sourceAccount.currency == destinationAccount.currency) {
+                    "No se puede revertir una transferencia entre cuentas de monedas distintas."
+                }
+            }
+        }
+        // Validate persisted account currencies again at reversal time. Legacy or
+        // externally modified rows may outlive the validation performed when the
+        // original transfer was created; never reverse an invalid currency record.
+        val referencedAccounts = listOfNotNull(
+            original.sourceBankAccountId,
+            original.destinationBankAccountId
+        ).map { accountId ->
+            bankAccountById(accountId)
+                ?: throw IllegalArgumentException("Una de las cuentas bancarias de la transferencia ya no existe.")
+        }
+        fun requireIsoCurrency(account: BankAccountEntity): String {
+            val code = account.currency.trim().uppercase(java.util.Locale.ROOT)
+            require(code.length == 3 && runCatching {
+                java.util.Currency.getInstance(code).currencyCode == code
+            }.getOrDefault(false)) {
+                "La cuenta bancaria contiene una moneda ISO 4217 no válida."
+            }
+            return code
+        }
+        val referencedCurrencies = referencedAccounts.map { account -> requireIsoCurrency(account) }.distinct()
+        require(referencedCurrencies.size == 1) {
+            "No se puede revertir una transferencia entre cuentas de monedas distintas."
+        }
+        val existingReversal = cashBankTransferReversal(originalTransferId)
+        if (existingReversal != null) {
+            // A retry after a committed request (for example, a lost UI response)
+            // must return the already committed reversal, not create a duplicate.
+            // Accept it only when every business field still matches the requested
+            // inverse; a damaged or differently motivated row is never idempotent.
+            val expectedDirection = when (original.direction) {
+                "CASH_TO_BANK" -> "BANK_TO_CASH"
+                "BANK_TO_CASH" -> "CASH_TO_BANK"
+                "BANK_TO_BANK" -> "BANK_TO_BANK"
+                else -> ""
+            }
+            val expectedSource = when (original.direction) {
+                "CASH_TO_BANK" -> original.destinationBankAccountId
+                "BANK_TO_CASH" -> null
+                "BANK_TO_BANK" -> original.destinationBankAccountId
+                else -> null
+            }
+            val expectedDestination = when (original.direction) {
+                "CASH_TO_BANK" -> null
+                "BANK_TO_CASH" -> original.sourceBankAccountId
+                "BANK_TO_BANK" -> original.sourceBankAccountId
+                else -> null
+            }
+            require(
+                existingReversal.id == reversalId &&
+                    existingReversal.direction == expectedDirection &&
+                    existingReversal.amountCents == original.amountCents &&
+                    existingReversal.sourceBankAccountId == expectedSource &&
+                    existingReversal.destinationBankAccountId == expectedDestination &&
+                    existingReversal.occurredAt == reversedAt &&
+                    existingReversal.createdAt == reversedAt &&
+                    existingReversal.note == "Reversión de ${original.id}: ${reasonText}" &&
+                    existingReversal.reversalOfTransferId == original.id
+            ) {
+                "La reversión existente no coincide con el movimiento y motivo solicitados."
+            }
+            return existingReversal
+        }
+        // A correction to a historical transfer is recorded in an open period;
+        // never backdate a new reversal into a month that has already been closed.
+        requireOpenPeriod(reversedAt, referencedCurrencies.single())
+        val reversed = when (original.direction) {
+            "CASH_TO_BANK" -> original.copy(
+                id = reversalId, direction = "BANK_TO_CASH",
+                sourceBankAccountId = original.destinationBankAccountId,
+                destinationBankAccountId = null,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                note = "Reversión de " + original.id + ": " + reasonText,
+                reversalOfTransferId = original.id
+            )
+            "BANK_TO_CASH" -> original.copy(
+                id = reversalId, direction = "CASH_TO_BANK",
+                sourceBankAccountId = null,
+                destinationBankAccountId = original.sourceBankAccountId,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                note = "Reversión de " + original.id + ": " + reasonText,
+                reversalOfTransferId = original.id
+            )
+            "BANK_TO_BANK" -> original.copy(
+                id = reversalId,
+                sourceBankAccountId = original.destinationBankAccountId,
+                destinationBankAccountId = original.sourceBankAccountId,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                note = "Reversión de " + original.id + ": " + reasonText,
+                reversalOfTransferId = original.id
+            )
+            else -> throw IllegalArgumentException("El tipo de transferencia no permite reversión.")
+        }
+        insertCashBankTransfer(reversed)
+        return reversed
     }
 
     @Query("SELECT * FROM cash_bank_transfers WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt, id")
     abstract suspend fun cashBankTransfersBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
+
+    /** Returns both sides of a reversal pair when either side falls inside the selected period. */
+    @Query("""
+        SELECT * FROM cash_bank_transfers
+        WHERE (occurredAt >= :startInclusive AND occurredAt < :endExclusive)
+           OR id IN (
+                SELECT reversalOfTransferId FROM cash_bank_transfers
+                WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
+                  AND reversalOfTransferId IS NOT NULL
+           )
+           OR reversalOfTransferId IN (
+                SELECT id FROM cash_bank_transfers
+                WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
+           )
+        ORDER BY occurredAt, id
+    """)
+    abstract suspend fun cashBankTransferPairsBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProductionBatch(batch: ProductionBatchEntity)
@@ -568,7 +1117,7 @@ abstract class GestionProDao {
             require(!parsedDate.isAfter(java.time.LocalDate.now())) {
                 "La fecha del saldo inicial del cliente no puede estar en el futuro."
             }
-            requireOpenPeriod(effectiveDate)
+            requireOpenPeriod(effectiveDate, customer.currencyCode)
         } else {
             require(customer.openingBalanceAt == null) {
                 "Un cliente sin saldo inicial no debe conservar una fecha de deuda."
@@ -623,10 +1172,16 @@ abstract class GestionProDao {
     /** Creates a product and records its opening stock as an auditable inventory movement. */
     @Transaction
     open suspend fun createProductWithOpeningStock(product: ProductEntity, additionalBarcodes: List<String> = emptyList()) {
-        requireOpenPeriod(product.updatedAt)
+        requireOpenPeriod(product.updatedAt, product.costCurrencyCode)
         require(product.sku.isNotBlank()) { "El código SKU es obligatorio." }
         require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
         require(product.costCents >= 0L && product.priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
+        require((product.costCurrencyCode == null) == (product.priceCurrencyCode == null)) {
+            "El costo y el precio del producto deben tener moneda identificada de forma conjunta."
+        }
+        listOf(product.costCurrencyCode, product.priceCurrencyCode).filterNotNull().forEach { currency ->
+            requireValidOperationCurrency(currency, "el costo/precio del producto")
+        }
         require(product.stockMilliUnits >= 0L) { "La existencia inicial no puede ser negativa." }
         require(product.leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(product.safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
@@ -660,7 +1215,8 @@ abstract class GestionProDao {
                 sourceId = product.id,
                 createdAt = product.updatedAt,
                 costBeforeCents = 0L,
-                costAfterCents = product.costCents
+                costAfterCents = product.costCents,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
     }
@@ -697,7 +1253,7 @@ abstract class GestionProDao {
             require(!parsedDate.isAfter(java.time.LocalDate.now())) {
                 "La fecha del saldo inicial del proveedor no puede estar en el futuro."
             }
-            requireOpenPeriod(effectiveDate)
+            requireOpenPeriod(effectiveDate, supplier.currencyCode)
         } else {
             require(supplier.openingBalanceAt == null) {
                 "Un proveedor sin saldo inicial no debe conservar una fecha de deuda."
@@ -771,6 +1327,14 @@ abstract class GestionProDao {
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = customerOpeningBalancePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el abono original.")
+        val customer = findCustomer(original.customerId)
+            ?: throw IllegalArgumentException("El cliente del abono original ya no existe.")
+        val originalMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "customer-opening-payment:${original.id}", "CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
+        if (originalMovement != null) {
+            val account = bankAccountById(originalMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del abono original ya no existe.")
+            requireBankCurrencyMatch(account, customer.currencyCode, "la reversión del abono inicial del cliente")
+        }
         val existingReversal = customerOpeningBalancePaymentReversalByPaymentId(paymentId)
         if (existingReversal != null) {
             require(existingReversal.customerId == original.customerId &&
@@ -780,9 +1344,13 @@ abstract class GestionProDao {
                 existingReversal.externalReference == "REVERSAL:${original.id}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión del abono ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT"),
+                original.id, "CUSTOMER_OPENING_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, customer.currencyCode)
         require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
             "Solo se puede revertir un abono original, no una reversión."
         }
@@ -802,7 +1370,6 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
-        val originalMovement = bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "customer-opening-payment-reversal:" + original.id,
@@ -826,6 +1393,14 @@ abstract class GestionProDao {
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierOpeningBalancePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
+        val supplier = findSupplier(original.supplierId)
+            ?: throw IllegalArgumentException("El proveedor del pago original ya no existe.")
+        val originalMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "supplier-opening-payment:${original.id}", "SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
+        if (originalMovement != null) {
+            val account = bankAccountById(originalMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del pago original ya no existe.")
+            requireBankCurrencyMatch(account, supplier.currencyCode, "la reversión del pago inicial del proveedor")
+        }
         val existingReversal = supplierOpeningBalancePaymentReversalByPaymentId(paymentId)
         if (existingReversal != null) {
             require(existingReversal.supplierId == original.supplierId &&
@@ -835,9 +1410,13 @@ abstract class GestionProDao {
                 existingReversal.externalReference == "REVERSAL:${original.id}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión del pago ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT"),
+                original.id, "SUPPLIER_OPENING_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, supplier.currencyCode)
         require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
             "Solo se puede revertir un pago original, no una reversión."
         }
@@ -857,7 +1436,6 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
-        val originalMovement = bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "supplier-opening-payment-reversal:" + original.id,
@@ -890,6 +1468,7 @@ abstract class GestionProDao {
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, customer.currencyCode, "el abono al saldo inicial del cliente")
         if (!externalReference.isNullOrBlank()) {
             val existing = customerOpeningBalancePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -903,6 +1482,23 @@ abstract class GestionProDao {
                 require(customerOpeningBalancePaymentReversalCount(existing.id) == 0) {
                     "Este abono ya fue revertido y no puede repetirse."
                 }
+                val existingMovement = bankAccountMovementByReference(
+                    "CUSTOMER_OPENING_PAYMENT", existing.id, "CUSTOMER_OPENING_PAYMENT"
+                )
+                require(
+                    if (paymentMethod == "Transferencia") {
+                        existingMovement != null &&
+                            existingMovement.id == "customer-opening-payment:${existing.id}" &&
+                            existingMovement.bankAccountId == bankAccountId &&
+                            existingMovement.movementType == "CUSTOMER_OPENING_PAYMENT" &&
+                            existingMovement.referenceType == "CUSTOMER_OPENING_PAYMENT" &&
+                            existingMovement.referenceId == existing.id &&
+                            existingMovement.amountCents == amountCents &&
+                            existingMovement.occurredAt == paidAt &&
+                            existingMovement.createdAt == paidAt &&
+                            existingMovement.reversalOfMovementId == null
+                    } else existingMovement == null
+                ) { "El movimiento bancario del abono inicial no coincide exactamente con la operación original." }
                 val paidNow = customerOpeningBalancePaymentsTotal(customerId)
                 val remainingNow = customer.openingBalanceCents - paidNow
                 require(remainingNow >= 0L) { "El saldo inicial del cliente presenta una inconsistencia." }
@@ -913,7 +1509,7 @@ abstract class GestionProDao {
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, customer.currencyCode)
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
         val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
@@ -957,6 +1553,7 @@ abstract class GestionProDao {
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, supplier.currencyCode, "el pago del saldo inicial del proveedor")
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierOpeningBalancePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -970,6 +1567,23 @@ abstract class GestionProDao {
                 require(supplierOpeningBalancePaymentReversalCount(existing.id) == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
+                val existingMovement = bankAccountMovementByReference(
+                    "SUPPLIER_OPENING_PAYMENT", existing.id, "SUPPLIER_OPENING_PAYMENT"
+                )
+                require(
+                    if (paymentMethod == "Transferencia") {
+                        existingMovement != null &&
+                            existingMovement.id == "supplier-opening-payment:${existing.id}" &&
+                            existingMovement.bankAccountId == bankAccountId &&
+                            existingMovement.movementType == "SUPPLIER_OPENING_PAYMENT" &&
+                            existingMovement.referenceType == "SUPPLIER_OPENING_PAYMENT" &&
+                            existingMovement.referenceId == existing.id &&
+                            existingMovement.amountCents == -amountCents &&
+                            existingMovement.occurredAt == paidAt &&
+                            existingMovement.createdAt == paidAt &&
+                            existingMovement.reversalOfMovementId == null
+                    } else existingMovement == null
+                ) { "El movimiento bancario del pago de saldo inicial no coincide exactamente con la operación original." }
                 val paidNow = supplierOpeningBalancePaymentsTotal(supplierId)
                 val remainingNow = supplier.openingBalanceCents - paidNow
                 require(remainingNow >= 0L) { "El saldo inicial del proveedor presenta una inconsistencia." }
@@ -980,7 +1594,7 @@ abstract class GestionProDao {
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, supplier.currencyCode)
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
         val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
@@ -1031,6 +1645,12 @@ abstract class GestionProDao {
     @Query("SELECT * FROM cash_opening_balances ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
     abstract suspend fun cashOpeningBalancesPage(limit: Int, offset: Int): List<CashOpeningBalanceEntity>
 
+    @Query("SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun cashOpeningBalancesPageForCurrency(currencyCode: String, limit: Int, offset: Int): List<CashOpeningBalanceEntity>
+
+    @Query("SELECT * FROM cash_opening_balances WHERE currencyCode IS NULL ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun cashOpeningBalancesUnassignedPage(limit: Int, offset: Int): List<CashOpeningBalanceEntity>
+
     @Transaction
     open suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity) {
         val date = runCatching { java.time.LocalDate.parse(balance.businessDate) }.getOrNull()
@@ -1047,7 +1667,7 @@ abstract class GestionProDao {
             }
             return
         }
-        requireOpenPeriod(balance.businessDate + "T00:00:00")
+        requireOpenPeriod(balance.businessDate + "T00:00:00", balance.currencyCode)
         insertCashOpeningBalance(normalized)
     }
 
@@ -1110,11 +1730,11 @@ abstract class GestionProDao {
             require(customerOpeningBalancePaymentCount(customerId) == 0) {
                 "El saldo inicial ya tiene abonos registrados; no se puede modificar ni borrar para conservar el historial contable."
             }
-            if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt)
+            if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt, previous.currencyCode)
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
                 require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
-                requireOpenPeriod(date)
+                requireOpenPeriod(date, previous.currencyCode)
             }
         }
         val changed = updateCustomerDetails(customerId, name.trim(), document, phone.trim(), address.trim())
@@ -1158,11 +1778,11 @@ abstract class GestionProDao {
             require(supplierOpeningBalancePaymentCount(supplierId) == 0) {
                 "El saldo inicial ya tiene abonos registrados; no se puede reemplazar ni borrar. Registra un ajuste auditado."
             }
-            previous.openingBalanceAt?.let { requireOpenPeriod(it) }
+            previous.openingBalanceAt?.let { requireOpenPeriod(it, previous.currencyCode) }
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
                 require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
-                requireOpenPeriod(date)
+                requireOpenPeriod(date, previous.currencyCode)
             }
         }
         val changed = updateSupplierDetails(supplierId, name.trim(), document, phone.trim(), address.trim())
@@ -1188,8 +1808,24 @@ abstract class GestionProDao {
     @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
     abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
 
-    @Query("UPDATE products SET sku = :sku, name = :name, description = :description, costCents = :costCents, priceCents = :priceCents, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
-    abstract suspend fun updateProductRecord(productId: String, sku: String, name: String, description: String, costCents: Long, priceCents: Long, leadTimeDays: Int, safetyStockDays: Int, updatedAt: String): Int
+    @Query("UPDATE products SET sku = :sku, name = :name, description = :description, costCents = :costCents, priceCents = :priceCents, costCurrencyCode = :costCurrencyCode, priceCurrencyCode = :priceCurrencyCode, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun updateProductRecord(
+        productId: String, sku: String, name: String, description: String,
+        costCents: Long, priceCents: Long, costCurrencyCode: String, priceCurrencyCode: String,
+        leadTimeDays: Int, safetyStockDays: Int, updatedAt: String
+    ): Int
+
+    @Query("""
+        SELECT
+            (SELECT COUNT(*) FROM sale_lines WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM purchase_lines WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM production_batches WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM production_consumptions WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM stock_movements
+             WHERE productId = :productId
+               AND (costBeforeCents IS NOT NULL OR costAfterCents IS NOT NULL))
+    """)
+    abstract suspend fun productDocumentLineCount(productId: String): Int
 
     @Transaction
     open suspend fun updateProductDetails(
@@ -1199,16 +1835,32 @@ abstract class GestionProDao {
         description: String,
         costCents: Long,
         priceCents: Long,
+        costCurrencyCode: String,
+        priceCurrencyCode: String,
         leadTimeDays: Int,
         safetyStockDays: Int,
         updatedAt: String
     ): Int {
         require(sku.isNotBlank() && name.isNotBlank()) { "El código y el nombre son obligatorios." }
         require(costCents >= 0L && priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
+        listOf(costCurrencyCode, priceCurrencyCode).forEach { currency ->
+            val normalized = requireValidOperationCurrency(currency, "el costo/precio del producto")
+            require(currency == normalized) { "Los códigos de moneda del producto deben estar normalizados en mayúsculas." }
+        }
         require(leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
         val previous = findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
-        if (previous.costCents != costCents) requireOpenPeriod(updatedAt)
+        val hasFinancialHistory = productDocumentLineCount(productId) > 0
+        require(!hasFinancialHistory || previous.costCurrencyCode == null || previous.costCurrencyCode == costCurrencyCode) {
+            "No se puede cambiar la moneda de costo de un producto con historial de ventas, compras, producción o valoración de inventario."
+        }
+        require(!hasFinancialHistory || previous.priceCurrencyCode == null || previous.priceCurrencyCode == priceCurrencyCode) {
+            "No se puede cambiar la moneda de precio de un producto con historial financiero o de producción."
+        }
+        if (previous.costCents != costCents || previous.costCurrencyCode != costCurrencyCode) {
+            requireOpenPeriod(updatedAt, previous.costCurrencyCode)
+            if (costCurrencyCode != previous.costCurrencyCode) requireOpenPeriod(updatedAt, costCurrencyCode)
+        }
         val normalizedSku = sku.trim()
         val barcodeOwner = productIdForBarcode(normalizedSku)
         require(barcodeOwner == null || barcodeOwner == productId) {
@@ -1216,7 +1868,8 @@ abstract class GestionProDao {
         }
         val changed = updateProductRecord(
             productId, normalizedSku, name.trim(), description.trim(),
-            costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt
+            costCents, priceCents, costCurrencyCode, priceCurrencyCode,
+            leadTimeDays, safetyStockDays, updatedAt
         )
         check(changed == 1) { "No se pudo actualizar el producto." }
         if (barcodeOwner == null) {
@@ -1235,7 +1888,8 @@ abstract class GestionProDao {
                 sourceId = null,
                 createdAt = updatedAt,
                 costBeforeCents = previous.costCents,
-                costAfterCents = costCents
+                costAfterCents = costCents,
+                costCurrencyCode = if (previous.costCurrencyCode == costCurrencyCode) costCurrencyCode else null
             )))
         }
         return changed
@@ -1246,14 +1900,27 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPeriodClosing(closing: PeriodClosingEntity)
 
-    @Query("SELECT * FROM period_closings WHERE month = :month LIMIT 1")
-    abstract suspend fun periodClosingForMonth(month: String): PeriodClosingEntity?
+    @Query("SELECT * FROM period_closings WHERE month = :month AND currencyCode = :currencyCode LIMIT 1")
+    abstract suspend fun periodClosingForMonth(month: String, currencyCode: String): PeriodClosingEntity?
+
+    @Query("SELECT * FROM period_closings WHERE month = :month AND currencyCode IS NULL LIMIT 1")
+    abstract suspend fun unknownCurrencyPeriodClosingForMonth(month: String): PeriodClosingEntity?
+
+    open suspend fun periodClosingForMonth(month: String): PeriodClosingEntity? =
+        periodClosingForMonth(month, "DOP")
 
     @Query("SELECT * FROM period_closings ORDER BY month DESC")
     abstract suspend fun allPeriodClosings(): List<PeriodClosingEntity>
 
     @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
     abstract suspend fun closedPeriodCountForDate(date: String): Int
+
+    @Query("""
+        SELECT COUNT(*) FROM period_closings
+        WHERE month = substr(:date, 1, 7)
+          AND (currencyCode = :currencyCode OR currencyCode IS NULL)
+    """)
+    abstract suspend fun closedPeriodCountForDateAndCurrency(date: String, currencyCode: String): Int
 
     private fun parseBusinessDate(date: String): java.time.LocalDate =
         runCatching { java.time.LocalDateTime.parse(date).toLocalDate() }
@@ -1279,85 +1946,280 @@ abstract class GestionProDao {
         }
     }
 
+    /**
+     * A verified currency is blocked only by its own closing or by a historical
+     * closing whose currency is still unknown. A NULL currency is never assigned
+     * to DOP/USD by inference; unknown-currency operations retain the global lock.
+     */
+    private suspend fun requireOpenPeriod(date: String, currencyCode: String?) {
+        val normalizedCurrency = currencyCode?.trim()?.uppercase(java.util.Locale.ROOT)
+        if (normalizedCurrency.isNullOrBlank()) {
+            requireOpenPeriod(date)
+            return
+        }
+        val localDate = parseBusinessDate(date)
+        require(closedPeriodCountForDateAndCurrency(localDate.toString(), normalizedCurrency) == 0) {
+            "El período ya fue cerrado en $normalizedCurrency o conserva un cierre histórico sin moneda verificada."
+        }
+    }
+
     @Query("""
+        WITH
+          sales_currency AS (SELECT * FROM sales WHERE currencyCode = :currencyCode),
+          purchases_currency AS (SELECT * FROM purchases WHERE currencyCode = :currencyCode),
+          expenses_currency AS (SELECT * FROM expenses WHERE currencyCode = :currencyCode),
+          service_charges_currency AS (SELECT * FROM service_charges WHERE currencyCode = :currencyCode),
+          customers_currency AS (SELECT * FROM customers WHERE currencyCode = :currencyCode),
+          suppliers_currency AS (SELECT * FROM suppliers WHERE currencyCode = :currencyCode),
+          sales_returns_currency AS (SELECT sr.* FROM sales_returns sr INNER JOIN sales_currency s ON s.id = sr.saleId),
+          purchase_returns_currency AS (SELECT pr.* FROM purchase_returns pr INNER JOIN purchases_currency p ON p.id = pr.purchaseId),
+          payments_currency AS (SELECT pay.* FROM payments pay INNER JOIN sales_currency s ON s.id = pay.saleId),
+          supplier_payments_currency AS (SELECT pay.* FROM supplier_payments pay INNER JOIN purchases_currency p ON p.id = pay.purchaseId),
+          customer_opening_balance_payments_currency AS (
+            SELECT pay.* FROM customer_opening_balance_payments pay
+            INNER JOIN customers_currency c ON c.id = pay.customerId
+          ),
+          supplier_opening_balance_payments_currency AS (
+            SELECT pay.* FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers_currency s ON s.id = pay.supplierId
+          ),
+          service_payments_currency AS (
+            SELECT pay.* FROM service_payments pay
+            INNER JOIN service_charges_currency sc ON sc.id = pay.chargeId
+          ),
+          stock_movements_currency AS (
+            SELECT sm.* FROM stock_movements sm
+            WHERE sm.sourceId IN (SELECT id FROM sales_currency UNION SELECT id FROM purchases_currency)
+          ),
+          cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode),
+          cash_bank_transfers_currency AS (
+            SELECT transfer.* FROM cash_bank_transfers transfer
+            WHERE CASE transfer.direction
+              WHEN 'CASH_TO_BANK' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+              WHEN 'BANK_TO_CASH' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+              WHEN 'BANK_TO_BANK' THEN
+                CASE
+                  WHEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                     = (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+                  THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                  ELSE NULL
+                END
+              ELSE NULL
+            END = :currencyCode
+          )
         SELECT
-          COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
+          COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales_currency s
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
 ), 0)
           - COALESCE((SELECT SUM((sl.quantityMilliUnits / 1000) * sl.unitCostCents + (sl.quantityMilliUnits % 1000) * (sl.unitCostCents / 1000) + ((sl.quantityMilliUnits % 1000) * (sl.unitCostCents % 1000) + 500) / 1000) FROM sale_lines sl
-            INNER JOIN sales s ON s.id = sl.saleId
+            INNER JOIN sales_currency s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
           - COALESCE((SELECT SUM((ssl.quantityMilliUnits / 1000) * ssl.unitCostCents + (ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents / 1000) + ((ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents % 1000) + 500) / 1000)
-            FROM sale_service_lines ssl INNER JOIN sales s ON s.id = ssl.saleId
+            FROM sale_service_lines ssl INNER JOIN sales_currency s ON s.id = ssl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND ssl.unitCostCents IS NOT NULL
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
           + COALESCE((SELECT SUM(sc.amountCents - COALESCE(sc.costCents, 0))
-            FROM service_charges sc
+            FROM service_charges_currency sc
             WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
               AND sc.status != 'voided'
               AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)), 0)
-          - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+          - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns_currency sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
-            INNER JOIN sales_returns sr ON sr.id = srl.returnId
+            INNER JOIN sales_returns_currency sr ON sr.id = srl.returnId
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           - COALESCE((SELECT SUM(s.subtotalCents - s.discountCents)
-              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
-              INNER JOIN sales s ON s.id = sm.sourceId
+              INNER JOIN sales_currency s ON s.id = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM((sl.quantityMilliUnits / 1000) * sl.unitCostCents + (sl.quantityMilliUnits % 1000) * (sl.unitCostCents / 1000) + ((sl.quantityMilliUnits % 1000) * (sl.unitCostCents % 1000) + 500) / 1000)
-              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM((ssl.quantityMilliUnits / 1000) * ssl.unitCostCents + (ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents / 1000) + ((ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents % 1000) + 500) / 1000)
-              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_service_lines ssl ON ssl.saleId = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
                 AND ssl.unitCostCents IS NOT NULL), 0)
           AS grossProfitCents,
           CASE WHEN
-            EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
+            EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales_currency s ON s.id = sl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
   
                 AND sl.costSnapshotKnown = 0)
             OR EXISTS(SELECT 1 FROM sale_return_lines srl
-              INNER JOIN sales_returns sr ON sr.id = srl.returnId
+              INNER JOIN sales_returns_currency sr ON sr.id = srl.returnId
               INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
               WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
                 AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0)
             OR EXISTS(SELECT 1 FROM sale_service_lines ssl
-              INNER JOIN sales s ON s.id = ssl.saleId
+              INNER JOIN sales_currency s ON s.id = ssl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
                 AND ssl.unitCostCents IS NULL)
-            OR EXISTS(SELECT 1 FROM service_charges sc
+            OR EXISTS(SELECT 1 FROM service_charges_currency sc
               WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
                 AND sc.status != 'voided' AND sc.costCents IS NULL
                 AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id))
-            OR EXISTS(SELECT 1 FROM stock_movements sm
+            OR EXISTS(SELECT 1 FROM stock_movements_currency sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.movementType = 'SALE_CANCEL'
                 AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
                 AND sl.costSnapshotKnown = 0)
           THEN 0 ELSE 1 END AS profitReliable
     """)
-    abstract suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit
+    abstract suspend fun periodProfit(startInclusive: String, endExclusive: String, currencyCode: String): PeriodProfit
+
+    open suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit = periodProfit(startInclusive, endExclusive, "DOP")
+
+    /**
+     * Counts verified entries for the selected currency and separately reports
+     * unverified records that remain excluded from every currency-specific total.
+     * It includes period flows, outstanding balances, inventory cost/price
+     * snapshots, the latest cash opening per currency, and internal transfers.
+     */
+    @Query("""
+        WITH currency_entries(currencyCode) AS (
+          SELECT currencyCode FROM sales
+            WHERE createdAt < :endExclusive
+              AND (createdAt >= :startInclusive OR balanceCents > 0)
+              AND (status != 'cancelled' OR EXISTS (
+                SELECT 1 FROM stock_movements sm WHERE sm.sourceId = sales.id AND sm.movementType = 'SALE_CANCEL'))
+          UNION ALL SELECT s.currencyCode FROM payments pay
+            INNER JOIN sales s ON s.id = pay.saleId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT s.currencyCode FROM sales_returns sr
+            INNER JOIN sales s ON s.id = sr.saleId
+            WHERE (sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive)
+               OR (sr.refundCompletedAt >= :startInclusive AND sr.refundCompletedAt < :endExclusive)
+          UNION ALL SELECT currencyCode FROM purchases
+            WHERE createdAt < :endExclusive
+              AND (createdAt >= :startInclusive OR balanceCents > 0)
+              AND (status != 'cancelled' OR EXISTS (
+                SELECT 1 FROM stock_movements sm WHERE sm.sourceId = purchases.id AND sm.movementType = 'PURCHASE_CANCEL'))
+          UNION ALL SELECT p.currencyCode FROM supplier_payments pay
+            INNER JOIN purchases p ON p.id = pay.purchaseId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT p.currencyCode FROM purchase_returns pr
+            INNER JOIN purchases p ON p.id = pr.purchaseId
+            WHERE (pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive)
+               OR (pr.refundCompletedAt >= :startInclusive AND pr.refundCompletedAt < :endExclusive)
+          UNION ALL SELECT currencyCode FROM expenses
+            WHERE (occurredAt >= :startInclusive AND occurredAt < :endExclusive)
+               OR (voidedAt >= :startInclusive AND voidedAt < :endExclusive)
+          UNION ALL SELECT sc.currencyCode FROM service_charges sc
+            WHERE sc.performedAt < :endExclusive
+              AND (sc.performedAt >= :startInclusive OR sc.status IN ('open', 'partially_paid'))
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
+          UNION ALL SELECT sc.currencyCode FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            WHERE ((pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive)
+               OR (pay.reversedAt >= :startInclusive AND pay.reversedAt < :endExclusive))
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
+          UNION ALL SELECT currencyCode FROM customers
+            WHERE openingBalanceCents > 0 AND COALESCE(openingBalanceAt || 'T00:00:00', createdAt) < :endExclusive
+          UNION ALL SELECT c.currencyCode FROM customer_opening_balance_payments pay
+            INNER JOIN customers c ON c.id = pay.customerId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT currencyCode FROM suppliers
+            WHERE openingBalanceCents > 0 AND COALESCE(openingBalanceAt || 'T00:00:00', createdAt) < :endExclusive
+          UNION ALL SELECT s.currencyCode FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers s ON s.id = pay.supplierId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT pr.costCurrencyCode FROM products pr
+            INNER JOIN sale_lines sl ON sl.productId = pr.id
+            INNER JOIN sales s ON s.id = sl.saleId
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+          UNION ALL SELECT pr.priceCurrencyCode FROM products pr
+            INNER JOIN sale_lines sl ON sl.productId = pr.id
+            INNER JOIN sales s ON s.id = sl.saleId
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+          UNION ALL SELECT pr.costCurrencyCode FROM products pr
+            INNER JOIN purchase_lines pl ON pl.productId = pr.id
+            INNER JOIN purchases p ON p.id = pl.purchaseId
+            WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
+          UNION ALL SELECT costCurrencyCode FROM production_batches
+            WHERE createdAt >= :startInclusive AND createdAt < :endExclusive
+          UNION ALL SELECT pc.costCurrencyCode FROM production_consumptions pc
+            INNER JOIN production_batches pb ON pb.id = pc.batchId
+            WHERE pb.createdAt >= :startInclusive AND pb.createdAt < :endExclusive
+          UNION ALL SELECT sm.costCurrencyCode FROM stock_movements sm
+            WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+              AND (sm.costBeforeCents IS NOT NULL OR sm.costAfterCents IS NOT NULL)
+          UNION ALL SELECT cob.currencyCode FROM cash_opening_balances cob
+            WHERE cob.businessDate < :endExclusive
+              AND NOT EXISTS (
+                SELECT 1 FROM cash_opening_balances newer
+                WHERE newer.currencyCode IS cob.currencyCode
+                  AND newer.businessDate < :endExclusive
+                  AND (
+                    newer.businessDate > cob.businessDate
+                    OR (newer.businessDate = cob.businessDate AND newer.createdAt > cob.createdAt)
+                    OR (newer.businessDate = cob.businessDate AND newer.createdAt = cob.createdAt AND newer.id > cob.id)
+                  )
+              )
+          UNION ALL SELECT destination.currency FROM cash_bank_transfers transfer
+            LEFT JOIN bank_accounts destination ON destination.id = transfer.destinationBankAccountId
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_BANK')
+          UNION ALL SELECT source.currency FROM cash_bank_transfers transfer
+            LEFT JOIN bank_accounts source ON source.id = transfer.sourceBankAccountId
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND transfer.direction IN ('BANK_TO_CASH', 'BANK_TO_BANK')
+          UNION ALL SELECT NULL FROM cash_bank_transfers transfer
+            INNER JOIN bank_accounts source ON source.id = transfer.sourceBankAccountId
+            INNER JOIN bank_accounts destination ON destination.id = transfer.destinationBankAccountId
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND transfer.direction = 'BANK_TO_BANK'
+              AND source.currency != destination.currency
+          UNION ALL SELECT NULL FROM cash_bank_transfers transfer
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND (
+                transfer.direction NOT IN ('CASH_TO_BANK', 'BANK_TO_CASH', 'BANK_TO_BANK')
+                OR (transfer.direction = 'CASH_TO_BANK' AND transfer.destinationBankAccountId IS NULL)
+                OR (transfer.direction = 'BANK_TO_CASH' AND transfer.sourceBankAccountId IS NULL)
+                OR (transfer.direction = 'BANK_TO_BANK' AND (transfer.sourceBankAccountId IS NULL OR transfer.destinationBankAccountId IS NULL))
+              )
+        )
+        SELECT COUNT(DISTINCT NULLIF(TRIM(currencyCode), '')) AS knownCurrencyCount,
+               COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries,
+               MIN(NULLIF(TRIM(currencyCode), '')) AS currencyCode
+        FROM currency_entries
+        WHERE NULLIF(TRIM(currencyCode), '') = :currencyCode
+           OR currencyCode IS NULL OR TRIM(currencyCode) = ''
+    """)
+    abstract suspend fun periodCurrencyStatus(
+        startInclusive: String,
+        endExclusive: String,
+        currencyCode: String
+    ): PeriodCurrencyStatus
+
+    open suspend fun periodCurrencyStatus(startInclusive: String, endExclusive: String): PeriodCurrencyStatus =
+        periodCurrencyStatus(startInclusive, endExclusive, "DOP")
 
     @Transaction
-    open suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity {
+    open suspend fun closePeriod(month: String, currencyCode: String, closedAt: String): PeriodClosingEntity {
         require(month.matches(Regex("\\d{4}-\\d{2}"))) { "El período debe tener formato AAAA-MM." }
         require(month < java.time.LocalDate.now().toString().take(7)) {
             "Solo se puede cerrar un mes que ya haya terminado."
         }
-        require(periodClosingForMonth(month) == null) { "Este período ya fue cerrado." }
+        require(currencyCode.matches(Regex("[A-Z]{3}")) && java.util.Currency.getAvailableCurrencies().any { it.currencyCode == currencyCode }) {
+            "Selecciona un código de moneda ISO 4217 válido."
+        }
+        require(periodClosingForMonth(month, currencyCode) == null) { "Este período ya fue cerrado en $currencyCode." }
+        require(unknownCurrencyPeriodClosingForMonth(month) == null) {
+            "Existe un cierre histórico de $month cuya moneda no fue verificada. Se conservará sin asignarle DOP ni USD y no se creará otro cierre para ese mes."
+        }
         val closingDate = parseBusinessDate(closedAt)
         val firstDayAfterClosingMonth = java.time.LocalDate.parse("$month-01").plusMonths(1)
         require(!closingDate.isBefore(firstDayAfterClosingMonth)) {
@@ -1368,8 +2230,19 @@ abstract class GestionProDao {
         }
         val start = "$month-01"
         val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
-        val totals = periodReport(start, end)
-        val profit = periodProfit(start, end)
+        val currencyStatus = periodCurrencyStatus(start, end, currencyCode)
+        require(currencyStatus.knownCurrencyCount <= 1) {
+            "No se puede cerrar $month: el conjunto de importes verificados de $currencyCode contiene más de una moneda. Los registros sin moneda verificada permanecen excluidos y no se asignan automáticamente."
+        }
+        val closingCurrencyCode = currencyCode
+        require(closingCurrencyCode == null || (
+            closingCurrencyCode !in setOf("XXX", "XTS", "ZZZ") &&
+                java.util.Currency.getAvailableCurrencies().any { it.currencyCode == closingCurrencyCode }
+        )) {
+            "No se puede cerrar $month porque el código de moneda no es ISO 4217 válido."
+        }
+        val totals = periodReport(start, end, currencyCode)
+        val profit = periodProfit(start, end, currencyCode)
         val closing = PeriodClosingEntity(
             id = UUID.randomUUID().toString(),
             month = month,
@@ -1391,11 +2264,15 @@ abstract class GestionProDao {
             ),
             closedAt = closedAt,
             profitReliable = profit.profitReliable,
-            supplierRefundsCents = totals.supplierRefundsCents
+            supplierRefundsCents = totals.supplierRefundsCents,
+            currencyCode = closingCurrencyCode
         )
         insertPeriodClosing(closing)
         return closing
     }
+
+    open suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity =
+        closePeriod(month, "DOP", closedAt)
 
     @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL ORDER BY occurredAt DESC")
     abstract suspend fun expensesBetween(startInclusive: String, endExclusive: String): List<ExpenseEntity>
@@ -1419,68 +2296,70 @@ abstract class GestionProDao {
     abstract suspend fun expensesTotalBetween(startInclusive: String, endExclusive: String): Long
 
     @Query("""
-        SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents + deliveryCents) AS amountCents
+        SELECT month, currencyCode, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(s.createdAt, 1, 7) AS month, (s.subtotalCents - s.discountCents + s.deliveryCents) AS amountCents, s.currencyCode AS currencyCode
             FROM sales s
             WHERE s.status != 'cancelled' OR EXISTS (
                 SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
                   AND sm.movementType = 'SALE_CANCEL'
             )
             UNION ALL
-            SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
-            FROM sales_returns
+            SELECT substr(sr.createdAt, 1, 7) AS month, -sr.amountCents AS amountCents, s.currencyCode AS currencyCode
+            FROM sales_returns sr INNER JOIN sales s ON s.id = sr.saleId
             UNION ALL
-            SELECT substr(sc.performedAt, 1, 7) AS month, sc.amountCents
+            SELECT substr(sc.performedAt, 1, 7) AS month, sc.amountCents, sc.currencyCode
             FROM service_charges sc
             WHERE sc.status != 'voided'
               AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             UNION ALL
-            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents + s.deliveryCents)
+            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents + s.deliveryCents), s.currencyCode
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
             INNER JOIN sales s ON s.id = sm.sourceId
             WHERE 1 = 1
-        ) GROUP BY month ORDER BY month ASC
+        ) GROUP BY month, currencyCode ORDER BY month ASC, currencyCode ASC
     """)
     abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
 
     @Query("""
-        SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(occurredAt, 1, 7) AS month, amountCents
+        SELECT month, currencyCode, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(occurredAt, 1, 7) AS month, amountCents, currencyCode
             FROM expenses
             UNION ALL
-            SELECT substr(voidedAt, 1, 7) AS month, -amountCents
+            SELECT substr(voidedAt, 1, 7) AS month, -amountCents, currencyCode
             FROM expenses WHERE voidedAt IS NOT NULL
-        ) GROUP BY month ORDER BY month ASC
+        ) GROUP BY month, currencyCode ORDER BY month ASC, currencyCode ASC
     """)
     abstract suspend fun monthlyExpenseTotals(): List<MonthlyAmount>
 
     @Query("""
-        SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
+        SELECT month, currencyCode, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(p.createdAt, 1, 7) AS month, (p.subtotalCents - p.discountCents) AS amountCents, p.currencyCode AS currencyCode
             FROM purchases p
             WHERE p.status != 'cancelled' OR EXISTS (
                 SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
                   AND sm.movementType = 'PURCHASE_CANCEL'
             )
             UNION ALL
-            SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
-            FROM purchase_returns
+            SELECT substr(pr.createdAt, 1, 7) AS month, -pr.amountCents AS amountCents, p.currencyCode AS currencyCode
+            FROM purchase_returns pr INNER JOIN purchases p ON p.id = pr.purchaseId
+            WHERE pr.amountCents > 0
+              AND pr.settlement IN ('credit', 'refund')
             UNION ALL
-            SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents)
+            SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents), p.currencyCode
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
             INNER JOIN purchases p ON p.id = sm.sourceId
             WHERE 1 = 1
-        ) GROUP BY month ORDER BY month ASC
+        ) GROUP BY month, currencyCode ORDER BY month ASC, currencyCode ASC
     """)
     abstract suspend fun monthlyPurchaseTotals(): List<MonthlyAmount>
 
     @Transaction
     open suspend fun voidExpense(expenseId: String, reason: String, voidedAt: String) {
         require(reason.trim().length >= 3) { "Explica el motivo de la anulación." }
-        requireOpenPeriod(voidedAt)
         val expense = expenseById(expenseId) ?: throw IllegalArgumentException("El gasto no existe.")
+        requireOpenPeriod(voidedAt, expense.currencyCode)
         require(expense.voidedAt == null) { "El gasto ya fue anulado." }
         val originalDate = parseBusinessDate(expense.occurredAt)
         val reversalDate = parseBusinessDate(voidedAt)
@@ -1490,10 +2369,21 @@ abstract class GestionProDao {
         check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
             "No se pudo anular el gasto."
         }
-        // Reverse only an explicitly account-linked bank movement. Older expenses
-        // remain unassigned because their original bank account cannot be inferred.
-        val bankMovement = bankAccountMovementByReference("EXPENSE", expenseId, "EXPENSE")
+        // Resolve by the deterministic ID first: a damaged reference must not
+        // silently turn a bank-paid expense into an unassigned legacy expense.
+        val bankMovement = verifiedOriginalPaymentBankMovement(
+            expense.paymentMethod, "expense:$expenseId", "EXPENSE", expenseId, "EXPENSE"
+        )
         if (bankMovement != null) {
+            require(bankMovement.amountCents == -expense.amountCents) {
+                "El movimiento bancario original no coincide con el importe del gasto."
+            }
+            requireBankCurrencyMatch(
+                bankAccountById(bankMovement.bankAccountId)
+                    ?: throw IllegalArgumentException("La cuenta bancaria del gasto original ya no existe."),
+                expense.currencyCode,
+                "la anulación del gasto"
+            )
             recordBankAccountMovement(
                 BankAccountMovementEntity(
                     id = "expense-reversal:$expenseId",
@@ -1526,22 +2416,38 @@ abstract class GestionProDao {
             paymentMethod = expense.paymentMethod.trim(),
             note = expense.note.trim()
         )
+        val retryBankAccount = bankAccountId?.let {
+            bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+        }
+        if (retryBankAccount != null) requireBankCurrencyMatch(retryBankAccount, normalized.currencyCode, "el gasto")
         val existing = expenseById(expense.id)
         if (existing != null) {
             require(existing == normalized) {
                 "La referencia del gasto ya existe con datos diferentes."
             }
             val recordedMovement = bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+            val isTransfer = normalized.paymentMethod == "Transferencia"
+            require(if (isTransfer) !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+                "El método de pago del gasto no coincide con la cuenta bancaria seleccionada."
+            }
             require(
-                if (bankAccountId == null) recordedMovement == null
-                else recordedMovement?.bankAccountId == bankAccountId &&
-                    recordedMovement.amountCents == -normalized.amountCents
+                if (!isTransfer) recordedMovement == null
+                else recordedMovement != null &&
+                    recordedMovement.id == "expense:${normalized.id}" &&
+                    recordedMovement.bankAccountId == bankAccountId &&
+                    recordedMovement.movementType == "EXPENSE" &&
+                    recordedMovement.referenceType == "EXPENSE" &&
+                    recordedMovement.referenceId == normalized.id &&
+                    recordedMovement.amountCents == -normalized.amountCents &&
+                    recordedMovement.occurredAt == normalized.occurredAt &&
+                    recordedMovement.createdAt == normalized.createdAt &&
+                    recordedMovement.reversalOfMovementId == null
             ) {
-                "El gasto ya existe vinculado a otra cuenta bancaria o sin la vinculación solicitada."
+                "El movimiento bancario del gasto no coincide exactamente con el registro original."
             }
             return
         }
-        requireOpenPeriod(expense.occurredAt)
+        requireOpenPeriod(expense.occurredAt, normalized.currencyCode)
         if (normalized.paymentMethod == "Transferencia") {
             require(!bankAccountId.isNullOrBlank()) {
                 "Selecciona la cuenta bancaria desde la que se pagó el gasto."
@@ -1631,267 +2537,285 @@ abstract class GestionProDao {
     abstract suspend fun productDemandBetween(startInclusive: String, endExclusive: String): List<ProductDemand>
 
     @Query("""
+        WITH
+          sales_currency AS (SELECT * FROM sales WHERE currencyCode = :currencyCode),
+          purchases_currency AS (SELECT * FROM purchases WHERE currencyCode = :currencyCode),
+          expenses_currency AS (SELECT * FROM expenses WHERE currencyCode = :currencyCode),
+          service_charges_currency AS (SELECT * FROM service_charges WHERE currencyCode = :currencyCode),
+          customers_currency AS (SELECT * FROM customers WHERE currencyCode = :currencyCode),
+          suppliers_currency AS (SELECT * FROM suppliers WHERE currencyCode = :currencyCode),
+          sales_returns_currency AS (SELECT sr.* FROM sales_returns sr INNER JOIN sales_currency s ON s.id = sr.saleId),
+          purchase_returns_currency AS (SELECT pr.* FROM purchase_returns pr INNER JOIN purchases_currency p ON p.id = pr.purchaseId),
+          payments_currency AS (SELECT pay.* FROM payments pay INNER JOIN sales_currency s ON s.id = pay.saleId),
+          supplier_payments_currency AS (SELECT pay.* FROM supplier_payments pay INNER JOIN purchases_currency p ON p.id = pay.purchaseId),
+          customer_opening_balance_payments_currency AS (
+            SELECT pay.* FROM customer_opening_balance_payments pay
+            INNER JOIN customers_currency c ON c.id = pay.customerId
+          ),
+          supplier_opening_balance_payments_currency AS (
+            SELECT pay.* FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers_currency s ON s.id = pay.supplierId
+          ),
+          service_payments_currency AS (
+            SELECT pay.* FROM service_payments pay
+            INNER JOIN service_charges_currency sc ON sc.id = pay.chargeId
+          ),
+          stock_movements_currency AS (
+            SELECT sm.* FROM stock_movements sm
+            WHERE sm.sourceId IN (SELECT id FROM sales_currency UNION SELECT id FROM purchases_currency)
+          ),
+          cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode),
+          cash_bank_transfers_currency AS (
+            SELECT transfer.* FROM cash_bank_transfers transfer
+            WHERE CASE transfer.direction
+              WHEN 'CASH_TO_BANK' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+              WHEN 'BANK_TO_CASH' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+              WHEN 'BANK_TO_BANK' THEN
+                CASE
+                  WHEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                     = (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+                  THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                  ELSE NULL
+                END
+              ELSE NULL
+            END = :currencyCode
+          )
         SELECT
-          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0) FROM sales s
+          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0) FROM sales_currency s
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-                AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                   WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
 )
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0)
-                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                   WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
-                INNER JOIN sales s ON s.id = sm.sourceId
+                INNER JOIN sales_currency s ON s.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)
             + (SELECT COALESCE(SUM(sc.amountCents), 0)
-                FROM service_charges sc
+                FROM service_charges_currency sc
                 WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
                   AND sc.status != 'voided'
                   AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id))) AS salesCents,
-          ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))
-           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))) AS collectionsCents,
-          ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId))
+           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId))) AS collectionsCents,
+          ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases_currency p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
-                AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                   WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
 )
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
+            - (SELECT COALESCE(SUM(pr.amountCents), 0) FROM purchase_returns_currency pr
+              WHERE pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive
+                AND pr.amountCents > 0
+                AND pr.settlement IN ('credit', 'refund'))
             - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
-                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                   WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
-                INNER JOIN purchases p ON p.id = sm.sourceId
+                INNER JOIN purchases_currency p ON p.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
-          ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS supplierPaymentsCents,
-          ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS supplierPaymentsCents,
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
               WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive)
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
               WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive)) AS expensesCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(
               (s.subtotalCents - s.discountCents + s.deliveryCents)
-              - COALESCE((SELECT SUM(p.amountCents) FROM payments p
+              - COALESCE((SELECT SUM(p.amountCents) FROM payments_currency p
                   WHERE p.saleId = s.id AND p.paidAt < :endExclusive), 0)
-              - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+              - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns_currency sr
                   WHERE sr.saleId = s.id AND sr.settlement = 'credit'
                     AND sr.createdAt < :endExclusive), 0)
             ), 0)
-            FROM sales s
+            FROM sales_currency s
             WHERE s.createdAt < :endExclusive
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
               AND NOT EXISTS (
-                SELECT 1 FROM stock_movements sm
+                SELECT 1 FROM stock_movements_currency sm
                 WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
                   AND sm.createdAt < :endExclusive
               ))
-              + COALESCE((SELECT SUM(c.openingBalanceCents) FROM customers c
+              + COALESCE((SELECT SUM(c.openingBalanceCents) FROM customers_currency c
                   WHERE c.openingBalanceCents > 0
                     AND COALESCE(c.openingBalanceAt || 'T00:00:00', c.createdAt) < :endExclusive), 0)
-              - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
+              - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments_currency pay
                   WHERE pay.paidAt < :endExclusive), 0)
               + COALESCE((SELECT SUM(
                   sc.amountCents
-                  - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                  - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments_currency pay
                       WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
                         AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
-                  + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                  + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments_currency pay
                       WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive
                         AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
                 )
-                FROM service_charges sc
+                FROM service_charges_currency sc
                 WHERE sc.performedAt < :endExclusive AND sc.status != 'voided'
                   AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)), 0)
               AS receivablesCents,
           (SELECT COALESCE(SUM(
               (p.subtotalCents - p.discountCents)
-              - COALESCE((SELECT SUM(sp.amountCents) FROM supplier_payments sp
+              - COALESCE((SELECT SUM(sp.amountCents) FROM supplier_payments_currency sp
                   WHERE sp.purchaseId = p.id AND sp.paidAt < :endExclusive), 0)
-              - COALESCE((SELECT SUM(pr.amountCents) FROM purchase_returns pr
+              - COALESCE((SELECT SUM(pr.amountCents) FROM purchase_returns_currency pr
                   WHERE pr.purchaseId = p.id AND pr.settlement = 'credit'
                     AND pr.createdAt < :endExclusive), 0)
             ), 0)
-            FROM purchases p
+            FROM purchases_currency p
             WHERE p.createdAt < :endExclusive
-              AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
               AND NOT EXISTS (
-                SELECT 1 FROM stock_movements sm
+                SELECT 1 FROM stock_movements_currency sm
                 WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
                   AND sm.createdAt < :endExclusive
               ))
-              + COALESCE((SELECT SUM(s.openingBalanceCents) FROM suppliers s
+              + COALESCE((SELECT SUM(s.openingBalanceCents) FROM suppliers_currency s
                   WHERE s.openingBalanceCents > 0
                     AND COALESCE(s.openingBalanceAt || 'T00:00:00', s.createdAt) < :endExclusive), 0)
-              - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
+              - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments_currency pay
                   WHERE pay.paidAt < :endExclusive), 0)
               AS payablesCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashExpensesCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedExpensesCents
+          (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive
+                AND amountCents > 0 AND settlement = 'refund'
+                AND refundStatus IN ('pending', 'completed')) AS supplierRefundsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedExpensesCents
 ,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
 ,
-          COALESCE((SELECT amountCents FROM cash_opening_balances
+          COALESCE((SELECT amountCents FROM cash_opening_balances_currency
              WHERE businessDate < :endExclusive
              ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0) AS cashOpeningBalanceCents,
-          (SELECT businessDate FROM cash_opening_balances
+          (SELECT businessDate FROM cash_opening_balances_currency
              WHERE businessDate < :endExclusive
              ORDER BY businessDate DESC, createdAt DESC LIMIT 1) AS cashOpeningBusinessDate,
-          CASE WHEN EXISTS (SELECT 1 FROM cash_opening_balances WHERE businessDate < :endExclusive)
+          CASE WHEN EXISTS (SELECT 1 FROM cash_opening_balances_currency WHERE businessDate < :endExclusive)
                THEN 1 ELSE 0 END AS cashOpeningConfigured,
           (
-            COALESCE((SELECT amountCents FROM cash_opening_balances
+            COALESCE((SELECT amountCents FROM cash_opening_balances_currency
               WHERE businessDate < :endExclusive
               ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0)
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
-              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-                AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency
+              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId)
+                AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
-              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-                AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency
+              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId)
+                AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
-              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency
+              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
-                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
+                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                   '0001-01-01T00:00:00')
                   AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')
                  )
-              - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
-                WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+              - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
+                WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                   '0001-01-01T00:00:00')
                   AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency
+              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents WHEN direction = 'BANK_TO_CASH' THEN amountCents ELSE 0 END)
-                FROM cash_bank_transfers
-                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                FROM cash_bank_transfers_currency
+                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                     WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                   AND occurredAt < :endExclusive), 0)
           ) AS cashAvailableCents
     """)
-    abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
+    abstract suspend fun periodReport(startInclusive: String, endExclusive: String, currencyCode: String): PeriodReport
 
-    @Query("""
-        WITH opening AS (
-          SELECT amountCents, businessDate FROM bank_opening_balances
-          WHERE businessDate < :endExclusive
-          ORDER BY businessDate DESC, createdAt DESC LIMIT 1
-        ), movements AS (
-          SELECT amountCents AS delta FROM payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM customer_opening_balance_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM service_payments
-            WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-              AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM service_payments
-            WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-              AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM supplier_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM supplier_opening_balance_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM expenses
-            WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM expenses
-            WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM sales_returns
-            WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND refundCompletedAt < :endExclusive AND settlement = 'refund'
-              AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM purchase_returns
-            WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND refundCompletedAt < :endExclusive AND settlement = 'refund'
-              AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents WHEN direction = 'BANK_TO_CASH' THEN -amountCents ELSE 0 END
-            FROM cash_bank_transfers
-            WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND occurredAt < :endExclusive
+    open suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport = periodReport(startInclusive, endExclusive, "DOP")
+
+    /**
+     * Compatibility snapshot derived exclusively from the per-account ledger.
+     * A scalar snapshot is only meaningful when all bank accounts share one
+     * currency; callers needing a multi-currency result must use
+     * bankAccountBalancesAt()/aggregateBankBalancesByCurrency().
+     */
+    open suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot {
+        val accounts = bankAccountBalancesAt(endExclusive)
+        val currencies = accounts.map { it.currency.trim().uppercase(java.util.Locale.ROOT) }.distinct()
+        require(currencies.size <= 1) {
+            "El saldo bancario global no puede expresarse como un único importe porque existen varias monedas. Consulta los saldos agrupados por moneda."
+        }
+        return BankBalanceSnapshot(
+            openingBalanceCents = accounts.fold(0L) { total, account -> Math.addExact(total, account.openingBalanceCents) },
+            openingBusinessDate = accounts.mapNotNull { it.openingBusinessDate }.distinct().singleOrNull(),
+            openingConfigured = accounts.any { it.openingBusinessDate != null },
+            availableCents = accounts.fold(0L) { total, account -> Math.addExact(total, account.availableCents) }
         )
-        SELECT
-          COALESCE((SELECT amountCents FROM opening), 0) AS openingBalanceCents,
-          (SELECT businessDate FROM opening) AS openingBusinessDate,
-          CASE WHEN EXISTS (SELECT 1 FROM opening) THEN 1 ELSE 0 END AS openingConfigured,
-          COALESCE((SELECT amountCents FROM opening), 0) + COALESCE((SELECT SUM(delta) FROM movements), 0) AS availableCents
-    """)
-    abstract suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot
+    }
 
     /** Transfer-only bank ledger with a chronological running balance. */
     @Query("""
@@ -1900,10 +2824,11 @@ abstract class GestionProDao {
           WHERE businessDate < :endExclusive
           ORDER BY businessDate DESC, createdAt DESC LIMIT 1
         ), movements AS (
-          SELECT pay.paidAt AS occurredAt, 'Cobro / abono' AS operationType, pay.id AS referenceId,
+          SELECT pay.paidAt AS occurredAt, 'Cobro / abono' AS operationType, CASE WHEN pay.amountCents < 0 AND pay.externalReference LIKE 'REVERSAL:%' THEN substr(pay.externalReference, 10) ELSE pay.id END AS referenceId,
                  COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                  COALESCE(pay.note, '') || ' · Transferencia' AS details,
-                 pay.amountCents AS amountCents, pay.amountCents AS impactCents
+                 pay.amountCents AS amountCents, pay.amountCents AS impactCents,
+                 CASE WHEN pay.amountCents < 0 THEN 'SALE_PAYMENT_REVERSAL' ELSE 'SALE_PAYMENT' END AS sourceType
           FROM payments pay
           INNER JOIN sales s ON s.id = pay.saleId
           LEFT JOIN customers c ON c.id = s.customerId
@@ -1913,7 +2838,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT pay.paidAt, 'Cobro de servicio', pay.id, COALESCE(c.name, 'Cliente ocasional'),
-                 COALESCE(pay.note, '') || ' · Servicio · Transferencia', pay.amountCents, pay.amountCents
+                 COALESCE(pay.note, '') || ' · Servicio · Transferencia', pay.amountCents, pay.amountCents, 'SERVICE_PAYMENT' AS sourceType
           FROM service_payments pay
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
@@ -1925,7 +2850,7 @@ abstract class GestionProDao {
           UNION ALL
           SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id, COALESCE(c.name, 'Cliente ocasional'),
                  COALESCE(pay.reversalReason, 'Reversión') || ' · Servicio · Reversión de transferencia',
-                 pay.amountCents, -pay.amountCents
+                 pay.amountCents, -pay.amountCents, 'SERVICE_PAYMENT_REVERSAL' AS sourceType
           FROM service_payments pay
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
@@ -1936,8 +2861,9 @@ abstract class GestionProDao {
             AND pay.reversedAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
-                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, pay.amountCents
+          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, COALESCE(pay.reversalOfPaymentId, pay.id), COALESCE(c.name, 'Cliente archivado'),
+                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, pay.amountCents,
+                 CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'CUSTOMER_OPENING_PAYMENT' ELSE 'CUSTOMER_OPENING_PAYMENT_REVERSAL' END AS sourceType
           FROM customer_opening_balance_payments pay
           INNER JOIN customers c ON c.id = pay.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
@@ -1947,9 +2873,10 @@ abstract class GestionProDao {
           UNION ALL
           SELECT pay.paidAt,
                  CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago a proveedor' ELSE 'Pago a proveedor' END,
-                 pay.id, COALESCE(sp.name, 'Sin proveedor'),
+                 CASE WHEN pay.amountCents < 0 AND pay.externalReference LIKE 'REVERSAL:%' THEN substr(pay.externalReference, 10) ELSE pay.id END, COALESCE(sp.name, 'Sin proveedor'),
                  COALESCE(pay.note, '') || CASE WHEN pay.amountCents < 0 THEN ' · Reversión de transferencia' ELSE ' · Transferencia' END,
-                 pay.amountCents, -pay.amountCents
+                 pay.amountCents, -pay.amountCents,
+                 CASE WHEN pay.amountCents < 0 THEN 'SUPPLIER_PAYMENT_REVERSAL' ELSE 'SUPPLIER_PAYMENT' END AS sourceType
           FROM supplier_payments pay
           INNER JOIN purchases p ON p.id = pay.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -1958,8 +2885,9 @@ abstract class GestionProDao {
             AND pay.paidAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, COALESCE(sp.name, 'Proveedor archivado'),
-                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, -pay.amountCents
+          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, COALESCE(pay.reversalOfPaymentId, pay.id), COALESCE(sp.name, 'Proveedor archivado'),
+                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, -pay.amountCents,
+                 CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'SUPPLIER_OPENING_PAYMENT' ELSE 'SUPPLIER_OPENING_PAYMENT_REVERSAL' END AS sourceType
           FROM supplier_opening_balance_payments pay
           INNER JOIN suppliers sp ON sp.id = pay.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
@@ -1968,7 +2896,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT e.occurredAt, 'Gasto', e.id, e.category,
-                 e.description || ' · Transferencia', e.amountCents, -e.amountCents
+                 e.description || ' · Transferencia', e.amountCents, -e.amountCents, 'EXPENSE' AS sourceType
           FROM expenses e
           WHERE LOWER(TRIM(e.paymentMethod)) IN ('transferencia', 'transfer')
             AND e.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
@@ -1976,7 +2904,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category,
-                 e.description || ' · Reversión de transferencia', e.amountCents, e.amountCents
+                 e.description || ' · Reversión de transferencia', e.amountCents, e.amountCents, 'EXPENSE_REVERSAL' AS sourceType
           FROM expenses e
           WHERE e.voidedAt IS NOT NULL
             AND LOWER(TRIM(e.paymentMethod)) IN ('transferencia', 'transfer')
@@ -1985,7 +2913,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT ret.refundCompletedAt, 'Devolución de venta', ret.id, COALESCE(c.name, 'Cliente ocasional'),
-                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, -ret.amountCents
+                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, -ret.amountCents, 'SALE_REFUND' AS sourceType
           FROM sales_returns ret
           INNER JOIN sales s ON s.id = ret.saleId
           LEFT JOIN customers c ON c.id = s.customerId
@@ -1996,7 +2924,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT ret.refundCompletedAt, 'Reembolso de proveedor', ret.id, COALESCE(sp.name, 'Sin proveedor'),
-                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, ret.amountCents
+                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, ret.amountCents, 'PURCHASE_REFUND' AS sourceType
           FROM purchase_returns ret
           INNER JOIN purchases p ON p.id = ret.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2011,16 +2939,34 @@ abstract class GestionProDao {
                  transfer.id, 'Transferencia interna',
                  COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' WHEN transfer.direction = 'BANK_TO_CASH' THEN ' · Retiro de efectivo' ELSE ' · Movimiento interno entre bancos' END,
                  transfer.amountCents,
-                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN -transfer.amountCents ELSE 0 END
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN -transfer.amountCents ELSE 0 END,
+                 'CASH_BANK_TRANSFER' AS sourceType
           FROM cash_bank_transfers transfer
           WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND transfer.occurredAt < :endExclusive
+        ), filtered_movements AS (
+          -- Preserve the complete query for ledger reconciliation. The legacy
+          -- history uses a separate filtered stream so assigned account events
+          -- cannot leak into its running balance. Internal transfers have their
+          -- own history section and are not duplicated here.
+          SELECT currentMovement.*
+          FROM movements currentMovement
+          WHERE :onlyUnassigned = 0
+             OR (
+                currentMovement.sourceType != 'CASH_BANK_TRANSFER'
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM bank_account_movements assigned
+                    WHERE assigned.referenceType = currentMovement.sourceType
+                      AND assigned.referenceId = currentMovement.referenceId
+                )
+             )
         ), balances AS (
           SELECT currentMovement.*,
                  COALESCE((SELECT amountCents FROM opening), 0)
                  + COALESCE((
                      SELECT SUM(previousMovement.impactCents)
-                     FROM movements previousMovement
+                     FROM filtered_movements previousMovement
                      WHERE previousMovement.occurredAt < currentMovement.occurredAt
                         OR (previousMovement.occurredAt = currentMovement.occurredAt
                             AND previousMovement.operationType < currentMovement.operationType)
@@ -2028,21 +2974,38 @@ abstract class GestionProDao {
                             AND previousMovement.operationType = currentMovement.operationType
                             AND previousMovement.referenceId <= currentMovement.referenceId)
                    ), 0) AS balanceAfterCents
-          FROM movements currentMovement
+          FROM filtered_movements currentMovement
         )
         SELECT occurredAt, operationType, referenceId, counterparty, details,
-               amountCents, impactCents, balanceAfterCents
+               amountCents, impactCents, sourceType, balanceAfterCents
         FROM balances
         WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
         ORDER BY occurredAt DESC, operationType DESC, referenceId DESC
         LIMIT :limit OFFSET :offset
     """)
-    abstract suspend fun bankMovementsBetween(
+    abstract suspend fun bankMovementsBetweenInternal(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int,
+        onlyUnassigned: Boolean
+    ): List<BankMovementRow>
+
+    open suspend fun bankMovementsBetween(
         startInclusive: String,
         endExclusive: String,
         limit: Int = 50,
         offset: Int = 0
-    ): List<BankMovementRow>
+    ): List<BankMovementRow> =
+        bankMovementsBetweenInternal(startInclusive, endExclusive, limit, offset, false)
+
+    open suspend fun unassignedBankMovementsBetween(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<BankMovementRow> =
+        bankMovementsBetweenInternal(startInclusive, endExclusive, limit, offset, true)
     @Query("""
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
@@ -2089,7 +3052,7 @@ abstract class GestionProDao {
                              AND ret.createdAt < :endExclusive), 0)) <= 0 THEN 'paid'
                    WHEN COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
                        WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0) > 0 THEN 'partial'
-                   ELSE 'open' END AS status
+                   ELSE 'open' END AS status, s.currencyCode
             FROM sales s
             LEFT JOIN customers c ON c.id = s.customerId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
@@ -2119,7 +3082,7 @@ abstract class GestionProDao {
                      WHEN COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
                          WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
                            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0) > 0 THEN 'partial'
-                     ELSE 'open' END
+                     ELSE 'open' END, sc.currencyCode
             FROM service_charges sc
             LEFT JOIN customers c ON c.id = sc.customerId
             WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
@@ -2132,7 +3095,7 @@ abstract class GestionProDao {
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod,
                    pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', sc.currencyCode
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
             LEFT JOIN customers c ON c.id = sc.customerId
@@ -2146,7 +3109,7 @@ abstract class GestionProDao {
                    COALESCE(pay.reversalReason, 'Reversión') || ' · ' || pay.paymentMethod,
                    -pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
-                   0, 'revertido'
+                   0, 'revertido', sc.currencyCode
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
             LEFT JOIN customers c ON c.id = sc.customerId
@@ -2183,7 +3146,7 @@ abstract class GestionProDao {
                              AND ret.createdAt < :endExclusive), 0)) <= 0 THEN 'paid'
                    WHEN COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                        WHERE pay.purchaseId = p.id AND pay.paidAt < :endExclusive), 0) > 0 THEN 'partial'
-                   ELSE 'open' END
+                   ELSE 'open' END, p.currencyCode
             FROM purchases p
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
             LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
@@ -2207,7 +3170,7 @@ abstract class GestionProDao {
                        LEFT JOIN products ingredient ON ingredient.id = pc.productId
                        WHERE pc.batchId = pb.id
                    ), 'No desglosados en producción rápida'),
-                   pb.totalCostCents, 0, 0, 'registrado'
+                   pb.totalCostCents, 0, 0, 'registrado', pb.costCurrencyCode
             FROM production_batches pb
             LEFT JOIN products output ON output.id = pb.productId
             WHERE pb.createdAt >= :startInclusive AND pb.createdAt < :endExclusive
@@ -2217,7 +3180,7 @@ abstract class GestionProDao {
             SELECT cancel.createdAt, 'Anulación de venta', s.id,
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
-                   -(s.subtotalCents - s.discountCents + s.deliveryCents), 0, 0, 'anulado'
+                   -(s.subtotalCents - s.discountCents + s.deliveryCents), 0, 0, 'anulado', s.currencyCode
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
                 FROM stock_movements WHERE movementType = 'SALE_CANCEL'
@@ -2234,7 +3197,7 @@ abstract class GestionProDao {
             SELECT cancel.createdAt, 'Anulación de compra', p.id,
                    COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo ¤ ' || printf('%d.%02d', pl.unitCostCents / 100, pl.unitCostCents % 100) || ' · subtotal ¤ ' || printf('%d.%02d', pl.lineTotalCents / 100, pl.lineTotalCents % 100), ' | '), ''),
-                   -(p.subtotalCents - p.discountCents), 0, 0, 'anulado'
+                   -(p.subtotalCents - p.discountCents), 0, 0, 'anulado', p.currencyCode
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
                 FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
@@ -2254,7 +3217,7 @@ abstract class GestionProDao {
                    sr.amountCents,
                    CASE WHEN sr.settlement = 'refund' AND sr.refundStatus = 'completed' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
-                   sr.settlement
+                   sr.settlement, s.currencyCode
             FROM sales_returns sr
             INNER JOIN sales s ON s.id = sr.saleId
             LEFT JOIN customers c ON c.id = s.customerId
@@ -2272,7 +3235,7 @@ abstract class GestionProDao {
                    pr.amountCents,
                    CASE WHEN pr.settlement = 'refund' AND pr.refundStatus = 'completed' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
-                   pr.settlement
+                   pr.settlement, p.currencyCode
             FROM purchase_returns pr
             INNER JOIN purchases p ON p.id = pr.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2280,12 +3243,14 @@ abstract class GestionProDao {
             LEFT JOIN purchase_lines pl ON pl.id = prl.purchaseLineId
             WHERE (CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END) >= :startInclusive
                AND (CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END) < :endExclusive
+               AND pr.amountCents > 0
+               AND pr.settlement IN ('credit', 'refund')
             GROUP BY pr.id
 
             UNION ALL
 
             SELECT pay.paidAt, 'Cobro', pay.id, COALESCE(c.name, 'Cliente ocasional'),
-                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END, 0, 'registrado', s.currencyCode
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
@@ -2300,7 +3265,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, c.name,
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', c.currencyCode
             FROM customer_opening_balance_payments pay
             INNER JOIN customers c ON c.id = pay.customerId
             WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
@@ -2308,7 +3273,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END, 0, 'registrado', p.currencyCode
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2319,7 +3284,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, sp.name,
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', sp.currencyCode
             FROM supplier_opening_balance_payments pay
             INNER JOIN suppliers sp ON sp.id = pay.supplierId
             WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
@@ -2328,14 +3293,14 @@ abstract class GestionProDao {
 
             SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod, e.amountCents,
                    CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN -e.amountCents ELSE 0 END,
-                   0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END
+                   0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END, e.currencyCode
             FROM expenses e
             WHERE e.occurredAt >= :startInclusive AND e.occurredAt < :endExclusive
 
             UNION ALL
 
             SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod,
-                   -e.amountCents, CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END, 0, 'anulado'
+                   -e.amountCents, CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END, 0, 'anulado', e.currencyCode
             FROM expenses e
             WHERE e.voidedAt >= :startInclusive AND e.voidedAt < :endExclusive
 
@@ -2345,11 +3310,16 @@ abstract class GestionProDao {
                    CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' WHEN transfer.direction = 'BANK_TO_CASH' THEN 'Retiro de banco a caja' ELSE 'Transferencia entre cuentas bancarias' END,
                    transfer.id, 'Transferencia interna', COALESCE(transfer.note, ''), transfer.amountCents,
                    CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN transfer.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado',
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+                        WHEN transfer.direction = 'BANK_TO_CASH' THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                        WHEN transfer.direction = 'BANK_TO_BANK' THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                        ELSE NULL END
             FROM cash_bank_transfers transfer
             WHERE transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_CASH')
               AND transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
         )
+        WHERE currencyCode = :currencyCode
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
 
@@ -2358,13 +3328,22 @@ abstract class GestionProDao {
         startInclusive: String,
         endExclusive: String,
         limit: Int,
-        offset: Int
+        offset: Int,
+        currencyCode: String
     ): List<ReportTransactionRow>
+
+    open suspend fun periodTransactionsPage(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int
+    ): List<ReportTransactionRow> =
+        periodTransactionsPage(startInclusive, endExclusive, limit, offset, "DOP")
 
     /** Latest business events across sales, purchases, collections, payments, returns,
      * expenses, cancellations, production and manual inventory adjustments. */
     @Query("""
-        SELECT * FROM (
+        SELECT *, CASE WHEN operationType = 'Producción propia' THEN (SELECT costCurrencyCode FROM production_batches WHERE id = referenceId) ELSE NULL END AS currencyCode FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                    CASE WHEN EXISTS (
@@ -2815,7 +3794,7 @@ ORDER BY occurredAt DESC, CASE operationType
  WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
  WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
  WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId DESC
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END DESC, referenceId DESC
 LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun customerAccountStatementPage(customerId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
@@ -2917,7 +3896,7 @@ ORDER BY occurredAt DESC, CASE operationType
  WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
  WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
  WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId DESC
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END DESC, referenceId DESC
 LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun supplierAccountStatementPage(supplierId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
@@ -3079,6 +4058,7 @@ LIMIT :limit OFFSET :offset
             SELECT s.id AS saleId, s.customerId AS customerId,
                    COALESCE(c.name, 'Venta directa') AS customerName,
                    s.createdAt AS saleDate, s.dueAt AS dueDate,
+                   s.currencyCode AS currencyCode,
                     (s.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
                         WHERE ret.saleId = s.id
                           AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) AS totalCents,
@@ -3120,6 +4100,7 @@ LIMIT :limit OFFSET :offset
             SELECT 'OPENING-' || c.id AS saleId, c.id AS customerId, c.name AS customerName,
                    COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) AS saleDate,
                    COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) AS dueDate,
+                   c.currencyCode AS currencyCode,
                    c.openingBalanceCents AS totalCents,
                    COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
                        WHERE pay.customerId = c.id
@@ -3156,6 +4137,7 @@ LIMIT :limit OFFSET :offset
             SELECT p.id AS purchaseId, p.supplierId AS supplierId,
                    COALESCE(s.name, 'Proveedor no asignado') AS supplierName,
                    p.createdAt AS purchaseDate, p.dueAt AS dueDate,
+                   p.currencyCode AS currencyCode,
                    (p.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
                        WHERE ret.purchaseId = p.id
                          AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) AS totalCents,
@@ -3195,6 +4177,7 @@ LIMIT :limit OFFSET :offset
             SELECT 'OPENING-' || s.id AS purchaseId, s.id AS supplierId, s.name AS supplierName,
                    COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) AS purchaseDate,
                    COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) AS dueDate,
+                   s.currencyCode AS currencyCode,
                    s.openingBalanceCents AS totalCents,
                    COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
                        WHERE pay.supplierId = s.id
@@ -3251,6 +4234,14 @@ LIMIT :limit OFFSET :offset
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierPaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
+        val purchase = findPurchase(original.purchaseId)
+            ?: throw IllegalArgumentException("La compra asociada ya no existe.")
+        val originalBankMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "supplier-payment:${original.id}", "SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
+        if (originalBankMovement != null) {
+            val account = bankAccountById(originalBankMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del pago original ya no existe.")
+            requireBankCurrencyMatch(account, purchase.currencyCode, "la reversión del pago de compra")
+        }
         val reversalReference = "REVERSAL:$paymentId"
         val existingReversal = supplierPaymentByExternalReference(reversalReference)
         if (existingReversal != null) {
@@ -3260,9 +4251,13 @@ LIMIT :limit OFFSET :offset
                 existingReversal.note == "REVERSIÓN de pago ${original.id}: ${reason.trim()}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT"),
+                original.id, "SUPPLIER_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, purchase.currencyCode)
         require(original.amountCents > 0L && !original.externalReference.orEmpty().startsWith("REVERSAL:")) {
             "Solo se puede revertir un pago original."
         }
@@ -3272,8 +4267,6 @@ LIMIT :limit OFFSET :offset
         require(supplierPaymentReferenceCount(reversalReference) == 0) {
             "Este pago ya fue revertido."
         }
-        val purchase = findPurchase(original.purchaseId)
-            ?: throw IllegalArgumentException("La compra asociada ya no existe.")
         require(purchase.status != "cancelled") { "No se puede revertir un pago de una compra anulada." }
         require(purchase.paidCents >= original.amountCents) {
             "El saldo aplicado no permite revertir este pago."
@@ -3290,7 +4283,6 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
-        val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -3346,11 +4338,35 @@ LIMIT :limit OFFSET :offset
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            require(paymentMethod in setOf("Efectivo", "Transferencia")) {
+                "El método de reembolso registrado no es válido."
+            }
             val existingMovement = bankAccountMovementByReference(
                 "SALE_REFUND", returnId, "SALE_REFUND"
             )
-            require(existingMovement?.bankAccountId == bankAccountId) {
-                "El reembolso ya está vinculado a otra cuenta bancaria."
+            if (paymentMethod == "Transferencia") {
+                val selectedBank = bankAccountId?.let {
+                    bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.")
+                } ?: throw IllegalArgumentException("Selecciona la cuenta bancaria del reembolso.")
+                val sale = findSale(refund.saleId)
+                    ?: throw IllegalArgumentException("La venta de origen no existe.")
+                requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el reembolso de venta")
+                require(existingMovement != null &&
+                    existingMovement.id == "sale-refund:$returnId" &&
+                    existingMovement.bankAccountId == bankAccountId &&
+                    existingMovement.movementType == "SALE_REFUND" &&
+                    existingMovement.referenceType == "SALE_REFUND" &&
+                    existingMovement.referenceId == returnId &&
+                    existingMovement.amountCents == -refund.amountCents &&
+                    existingMovement.occurredAt == completedAt &&
+                    existingMovement.createdAt == completedAt &&
+                    existingMovement.reversalOfMovementId == null) {
+                    "El reembolso bancario existente no coincide exactamente con la operación."
+                }
+            } else {
+                require(bankAccountId == null && existingMovement == null) {
+                    "El reembolso en efectivo no debe tener un movimiento bancario asociado."
+                }
             }
             return
         }
@@ -3361,8 +4377,13 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        if (selectedBank != null) {
+            val sale = findSale(refund.saleId) ?: throw IllegalArgumentException("La venta de origen no existe.")
+            requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el reembolso de venta")
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
-        requireOpenPeriod(completedAt)
+        val saleForPeriod = findSale(refund.saleId) ?: throw IllegalArgumentException("La venta de origen no existe.")
+        requireOpenPeriod(completedAt, saleForPeriod.currencyCode)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso de la venta."
         }
@@ -3437,11 +4458,35 @@ LIMIT :limit OFFSET :offset
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            require(paymentMethod in setOf("Efectivo", "Transferencia")) {
+                "El método de reembolso registrado no es válido."
+            }
             val existingMovement = bankAccountMovementByReference(
                 "PURCHASE_REFUND", returnId, "PURCHASE_REFUND"
             )
-            require(existingMovement?.bankAccountId == bankAccountId) {
-                "El reembolso ya está vinculado a otra cuenta bancaria."
+            if (paymentMethod == "Transferencia") {
+                val selectedBank = bankAccountId?.let {
+                    bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.")
+                } ?: throw IllegalArgumentException("Selecciona la cuenta bancaria del reembolso.")
+                val purchase = findPurchase(refund.purchaseId)
+                    ?: throw IllegalArgumentException("La compra de origen no existe.")
+                requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el reembolso de compra")
+                require(existingMovement != null &&
+                    existingMovement.id == "purchase-refund:$returnId" &&
+                    existingMovement.bankAccountId == bankAccountId &&
+                    existingMovement.movementType == "PURCHASE_REFUND" &&
+                    existingMovement.referenceType == "PURCHASE_REFUND" &&
+                    existingMovement.referenceId == returnId &&
+                    existingMovement.amountCents == refund.amountCents &&
+                    existingMovement.occurredAt == completedAt &&
+                    existingMovement.createdAt == completedAt &&
+                    existingMovement.reversalOfMovementId == null) {
+                    "El reembolso bancario existente no coincide exactamente con la operación."
+                }
+            } else {
+                require(bankAccountId == null && existingMovement == null) {
+                    "El reembolso en efectivo no debe tener un movimiento bancario asociado."
+                }
             }
             return
         }
@@ -3452,8 +4497,13 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        if (selectedBank != null) {
+            val purchase = findPurchase(refund.purchaseId) ?: throw IllegalArgumentException("La compra de origen no existe.")
+            requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el reembolso de compra")
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
-        requireOpenPeriod(completedAt)
+        val purchaseForPeriod = findPurchase(refund.purchaseId) ?: throw IllegalArgumentException("La compra de origen no existe.")
+        requireOpenPeriod(completedAt, purchaseForPeriod.currencyCode)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso del proveedor."
         }
@@ -3562,12 +4612,15 @@ LIMIT :limit OFFSET :offset
         SELECT
             ((SELECT COALESCE(SUM(subtotalCents - discountCents + deliveryCents), 0) FROM sales s
              WHERE substr(s.createdAt, 1, 10) = :localDate
+               AND (:currencyCode IS NULL OR s.currencyCode = :currencyCode)
                AND (s.status != 'cancelled' OR EXISTS (
                    SELECT 1 FROM stock_movements sm
                    WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
                )))
-             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
-                WHERE substr(createdAt, 1, 10) = :localDate)
+             - (SELECT COALESCE(SUM(sr.amountCents), 0) FROM sales_returns sr
+                INNER JOIN sales s ON s.id = sr.saleId
+                WHERE substr(sr.createdAt, 1, 10) = :localDate
+                  AND (:currencyCode IS NULL OR s.currencyCode = :currencyCode))
              - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS cancelledAt
                       FROM stock_movements
@@ -3575,28 +4628,36 @@ LIMIT :limit OFFSET :offset
                       GROUP BY sourceId) cancelled
                 INNER JOIN sales s ON s.id = cancelled.sourceId
                 WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate
-                  AND substr(s.createdAt, 1, 10) = :localDate)
+                  AND substr(s.createdAt, 1, 10) = :localDate
+                  AND (:currencyCode IS NULL OR s.currencyCode = :currencyCode))
               + (SELECT COALESCE(SUM(sc.amountCents), 0)
                  FROM service_charges sc
                  WHERE substr(sc.performedAt, 1, 10) = :localDate
                    AND sc.status != 'voided'
+                   AND (:currencyCode IS NULL OR sc.currencyCode = :currencyCode)
                    AND NOT EXISTS (
                        SELECT 1 FROM sale_service_lines ssl
                        WHERE ssl.legacyChargeId = sc.id
                    ))
             ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
-             WHERE status != 'cancelled')
-             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers)
-             - (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments) AS receivablesCents,
+             WHERE status != 'cancelled' AND (:currencyCode IS NULL OR currencyCode = :currencyCode))
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers
+                WHERE :currencyCode IS NULL OR currencyCode = :currencyCode)
+             - (SELECT COALESCE(SUM(pay.amountCents), 0) FROM customer_opening_balance_payments pay
+                INNER JOIN customers c ON c.id = pay.customerId
+                WHERE :currencyCode IS NULL OR c.currencyCode = :currencyCode) AS receivablesCents,
              (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases
-              WHERE status != 'cancelled')
-             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers)
-             - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments) AS payablesCents,
+              WHERE status != 'cancelled' AND (:currencyCode IS NULL OR currencyCode = :currencyCode))
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers
+                WHERE :currencyCode IS NULL OR currencyCode = :currencyCode)
+             - (SELECT COALESCE(SUM(pay.amountCents), 0) FROM supplier_opening_balance_payments pay
+                INNER JOIN suppliers s ON s.id = pay.supplierId
+                WHERE :currencyCode IS NULL OR s.currencyCode = :currencyCode) AS payablesCents,
             (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
             (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
     """)
-    abstract suspend fun dashboardSummary(localDate: String): DashboardSummary
+    abstract suspend fun dashboardSummary(localDate: String, currencyCode: String? = null): DashboardSummary
 
     /**
      * Records a sale, its lines, stock deductions and stock ledger entries atomically.
@@ -3610,7 +4671,7 @@ LIMIT :limit OFFSET :offset
     ) {
         var stage = "VALIDATE_PERIOD"
         try {
-            requireOpenPeriod(sale.createdAt)
+            requireOpenPeriod(sale.createdAt, sale.currencyCode)
             stage = "VALIDATE_SALE_HEADER"
             require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
             require(sale.discountCents <= sale.subtotalCents)
@@ -3672,6 +4733,16 @@ LIMIT :limit OFFSET :offset
             val saleLinesWithCostSnapshot = lines.map { line ->
                 val product = findProduct(line.productId)
                     ?: throw IllegalArgumentException("Producto inexistente: ${line.productId}")
+                if (sale.currencyCode != null || product.priceCurrencyCode != null) {
+                    require(sale.currencyCode == product.priceCurrencyCode) {
+                        "La moneda de precio del producto ${product.name} (${product.priceCurrencyCode ?: "desconocida"}) no coincide con la moneda de la venta (${sale.currencyCode ?: "desconocida"}). No se realiza conversión automática."
+                    }
+                }
+                if (sale.currencyCode != null || product.costCurrencyCode != null) {
+                    require(sale.currencyCode == product.costCurrencyCode) {
+                        "La moneda de costo del producto ${product.name} (${product.costCurrencyCode ?: "desconocida"}) no coincide con la moneda de la venta (${sale.currencyCode ?: "desconocida"}). No se calcula margen entre monedas distintas."
+                    }
+                }
                 line.copy(
                     unitCostCents = product.costCents,
                     costSnapshotKnown = product.costCents > 0L
@@ -3704,7 +4775,8 @@ LIMIT :limit OFFSET :offset
                     balanceAfterMilliUnits = product.stockMilliUnits - quantity,
                     reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt,
                     costBeforeCents = product.costCents,
-                    costAfterCents = product.costCents
+                    costAfterCents = product.costCents,
+                    costCurrencyCode = product.costCurrencyCode
                 )
             }
             stage = "INSERT_SALE_HEADER"
@@ -3791,7 +4863,7 @@ LIMIT :limit OFFSET :offset
             }) { "La venta ya está anulada con datos diferentes o movimientos inconsistentes." }
             return
         }
-        requireOpenPeriod(cancelledAt)
+        requireOpenPeriod(cancelledAt, sale.currencyCode)
         require(sale.paidCents == 0L && netSalePaymentsCents(saleId) == 0L) {
             "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado."
         }
@@ -3804,7 +4876,8 @@ LIMIT :limit OFFSET :offset
                 UUID.randomUUID().toString(), productId, "SALE_CANCEL", "IN", quantity,
                 product.stockMilliUnits, after, "Anulación de venta $saleId", saleId, cancelledAt,
                 costBeforeCents = product.costCents,
-                costAfterCents = product.costCents
+                costAfterCents = product.costCents,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
         check(markSaleCancelled(saleId) == 1) { "La venta cambió durante la anulación." }
@@ -3841,7 +4914,7 @@ LIMIT :limit OFFSET :offset
             }) { "La compra ya está anulada con datos diferentes o movimientos inconsistentes." }
             return
         }
-        requireOpenPeriod(cancelledAt)
+        requireOpenPeriod(cancelledAt, purchase.currencyCode)
         require(purchase.paidCents == 0L && netPurchasePaymentsCents(purchaseId) == 0L) {
             "No se puede anular una compra con pagos netos pendientes de reversión."
         }
@@ -3872,7 +4945,8 @@ LIMIT :limit OFFSET :offset
                 UUID.randomUUID().toString(), productId, "PURCHASE_CANCEL", "OUT", quantity,
                 product.stockMilliUnits, after, "Anulación de compra $purchaseId", purchaseId, cancelledAt,
                 costBeforeCents = costMovement.costAfterCents,
-                costAfterCents = costMovement.costBeforeCents
+                costAfterCents = costMovement.costBeforeCents,
+                costCurrencyCode = costMovement.costCurrencyCode
             )))
         }
         check(markPurchaseCancelled(purchaseId) == 1) { "La compra cambió durante la anulación." }
@@ -3883,7 +4957,7 @@ LIMIT :limit OFFSET :offset
     open suspend fun createPurchaseWithLines(purchase: PurchaseEntity, lines: List<PurchaseLineEntity>) {
         var stage = "VALIDATE_PURCHASE"
         try {
-        requireOpenPeriod(purchase.createdAt)
+        requireOpenPeriod(purchase.createdAt, purchase.currencyCode)
         require(purchase.subtotalCents >= 0 && purchase.discountCents >= 0)
         require(purchase.discountCents <= purchase.subtotalCents)
         require(purchase.totalCents == purchase.subtotalCents - purchase.discountCents)
@@ -3911,6 +4985,11 @@ LIMIT :limit OFFSET :offset
             val product = findProduct(productId)
                 ?: throw IllegalArgumentException("Producto inexistente: $productId")
             require(product.active) { "El producto está inactivo: $productId" }
+            if (purchase.currencyCode != null || product.costCurrencyCode != null) {
+                require(purchase.currencyCode == product.costCurrencyCode) {
+                    "La moneda de costo del producto ${product.name} (${product.costCurrencyCode ?: "desconocida"}) no coincide con la moneda de la compra (${purchase.currencyCode ?: "desconocida"}). No se realiza conversión automática."
+                }
+            }
             val after = Math.addExact(product.stockMilliUnits, quantity)
             val productPurchaseValueCents = linesByProduct.getValue(productId).fold(0L) { total, line ->
                 Math.addExact(
@@ -3954,7 +5033,8 @@ LIMIT :limit OFFSET :offset
                 balanceAfterMilliUnits = after,
                 reference = "Compra ${purchase.id}", sourceId = purchase.id, createdAt = purchase.createdAt,
                 costBeforeCents = product.costCents,
-                costAfterCents = nextAverageCostCents
+                costAfterCents = nextAverageCostCents,
+                costCurrencyCode = product.costCurrencyCode
             )
         }
         stage = "INSERT_PURCHASE_AND_LINES"
@@ -3996,7 +5076,9 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(purchaseReturn.createdAt)
+        val purchaseForPeriod = findPurchase(purchaseReturn.purchaseId)
+            ?: throw IllegalArgumentException("La compra no existe.")
+        requireOpenPeriod(purchaseReturn.createdAt, purchaseForPeriod.currencyCode)
         require(purchaseReturn.amountCents > 0L && lines.isNotEmpty())
         require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
         require(purchaseReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Sin clasificar"))
@@ -4079,7 +5161,8 @@ LIMIT :limit OFFSET :offset
                 // A supplier return removes units at the current weighted-average
                 // carrying cost; the average of the remaining homogeneous stock is unchanged.
                 costBeforeCents = product.costCents,
-                costAfterCents = product.costCents
+                costAfterCents = product.costCents,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
 
@@ -4191,7 +5274,8 @@ LIMIT :limit OFFSET :offset
                 existing.totalCents == sale.totalCents &&
                 existing.createdAt == sale.createdAt &&
                 existing.dueAt == sale.dueAt &&
-                existing.deliveryCents == sale.deliveryCents
+                existing.deliveryCents == sale.deliveryCents &&
+                existing.currencyCode == sale.currencyCode
             require(sameHeader) {
                 "La clave de esta venta ya fue utilizada con otros datos."
             }
@@ -4310,6 +5394,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el pago de compra")
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4318,9 +5403,22 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                val existingMovement = bankAccountMovementByReference(
+                    "SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT"
+                )
                 require(
-                    bankAccountMovementByReference("SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT")?.bankAccountId == bankAccountId
-                ) { "La referencia del pago ya está asociada a otra cuenta bancaria." }
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.id == "supplier-payment:${existing.id}" &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.movementType == "SUPPLIER_PAYMENT" &&
+                        existingMovement.referenceType == "SUPPLIER_PAYMENT" &&
+                        existingMovement.referenceId == existing.id &&
+                        existingMovement.amountCents == -amountCents &&
+                        existingMovement.occurredAt == paidAt &&
+                        existingMovement.createdAt == paidAt &&
+                        existingMovement.reversalOfMovementId == null
+                ) { "El movimiento bancario del pago no coincide exactamente con la operación original." }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
@@ -4329,7 +5427,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, purchase.currencyCode)
         val validation = applyPayment(
             total = Cents(purchase.totalCents),
             alreadyPaid = Cents(purchase.paidCents),
@@ -4396,6 +5494,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el cobro de venta")
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4404,9 +5503,22 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del cobro ya existe con datos diferentes o pertenece a otra operación." }
+                val existingMovement = bankAccountMovementByReference(
+                    "SALE_PAYMENT", existing.id, "SALE_PAYMENT"
+                )
                 require(
-                    bankAccountMovementByReference("SALE_PAYMENT", existing.id, "SALE_PAYMENT")?.bankAccountId == bankAccountId
-                ) { "La referencia del cobro ya está asociada a otra cuenta bancaria." }
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.id == "sale-payment:${existing.id}" &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.movementType == "SALE_PAYMENT" &&
+                        existingMovement.referenceType == "SALE_PAYMENT" &&
+                        existingMovement.referenceId == existing.id &&
+                        existingMovement.amountCents == amountCents &&
+                        existingMovement.occurredAt == paidAt &&
+                        existingMovement.createdAt == paidAt &&
+                        existingMovement.reversalOfMovementId == null
+                ) { "El movimiento bancario del cobro no coincide exactamente con la operación original." }
                 require(paymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este cobro ya fue revertido y no puede repetirse."
                 }
@@ -4415,7 +5527,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, sale.currencyCode)
         val validation = applyPayment(
             total = Cents(sale.totalCents),
             alreadyPaid = Cents(sale.paidCents),
@@ -4471,6 +5583,14 @@ LIMIT :limit OFFSET :offset
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = paymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el cobro original.")
+        val sale = findSale(original.saleId)
+            ?: throw IllegalArgumentException("La venta asociada ya no existe.")
+        val originalBankMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "sale-payment:${original.id}", "SALE_PAYMENT", original.id, "SALE_PAYMENT")
+        if (originalBankMovement != null) {
+            val account = bankAccountById(originalBankMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del cobro original ya no existe.")
+            requireBankCurrencyMatch(account, sale.currencyCode, "la reversión del cobro de venta")
+        }
         val reversalReference = "REVERSAL:$paymentId"
         val existingReversal = paymentByExternalReference(reversalReference)
         if (existingReversal != null) {
@@ -4480,9 +5600,13 @@ LIMIT :limit OFFSET :offset
                 existingReversal.note == "REVERSIÓN de cobro ${original.id}: ${reason.trim()}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT"),
+                original.id, "SALE_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, sale.currencyCode)
         require(original.amountCents > 0L) {
             "Solo se puede revertir un cobro original."
         }
@@ -4492,8 +5616,6 @@ LIMIT :limit OFFSET :offset
         require(paymentReferenceCount(reversalReference) == 0) {
             "Este cobro ya fue revertido."
         }
-        val sale = findSale(original.saleId)
-            ?: throw IllegalArgumentException("La venta asociada ya no existe.")
         require(sale.status != "cancelled") {
             "No se puede revertir un cobro de una venta anulada."
         }
@@ -4514,7 +5636,6 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
-        val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -4595,7 +5716,8 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(saleReturn.createdAt)
+        val saleForPeriod = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        requireOpenPeriod(saleReturn.createdAt, saleForPeriod.currencyCode)
         require(saleReturn.amountCents > 0 && lines.isNotEmpty())
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
         require(saleReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Sin clasificar"))
@@ -4692,7 +5814,8 @@ LIMIT :limit OFFSET :offset
                 balanceAfterMilliUnits = after, reference = "Devolución " + saleReturn.id,
                 sourceId = saleReturn.id, createdAt = saleReturn.createdAt,
                 costBeforeCents = costBefore,
-                costAfterCents = costAfter
+                costAfterCents = costAfter,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
         val nextTotal: Long
@@ -4756,7 +5879,7 @@ LIMIT :limit OFFSET :offset
                sm.balanceBeforeMilliUnits AS balanceBeforeMilliUnits,
                sm.balanceAfterMilliUnits AS balanceAfterMilliUnits,
                sm.reference AS reference, sm.sourceId AS sourceId, sm.createdAt AS createdAt,
-               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents
+               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents, sm.costCurrencyCode AS costCurrencyCode
         FROM stock_movements sm
         INNER JOIN products p ON p.id = sm.productId
         WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
@@ -4776,7 +5899,7 @@ LIMIT :limit OFFSET :offset
                sm.balanceBeforeMilliUnits AS balanceBeforeMilliUnits,
                sm.balanceAfterMilliUnits AS balanceAfterMilliUnits,
                sm.reference AS reference, sm.sourceId AS sourceId, sm.createdAt AS createdAt,
-               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents
+               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents, sm.costCurrencyCode AS costCurrencyCode
         FROM stock_movements sm
         INNER JOIN products p ON p.id = sm.productId
         WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
@@ -4845,9 +5968,9 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(occurredAt)
         val product = findProduct(productId)
             ?: throw IllegalArgumentException("El producto no existe.")
+        requireOpenPeriod(occurredAt, product.costCurrencyCode)
         require(product.active) { "No se puede ajustar un producto inactivo." }
         val next = Math.addExact(product.stockMilliUnits, deltaMilliUnits)
         require(next >= 0L) { "El ajuste no puede dejar existencias negativas." }
@@ -4866,7 +5989,8 @@ LIMIT :limit OFFSET :offset
             sourceId = operationId,
             createdAt = occurredAt,
             costBeforeCents = product.costCents,
-            costAfterCents = product.costCents
+            costAfterCents = product.costCents,
+            costCurrencyCode = product.costCurrencyCode
         )))
     }
 
@@ -4909,19 +6033,69 @@ LIMIT :limit OFFSET :offset
             val requestedConsumptions = consumptions.groupBy { it.productId }.mapValues { (_, rows) ->
                 rows.fold(0L) { total, row -> Math.addExact(total, row.quantityMilliUnits) }
             }
-            val savedConsumptions = productionConsumptionsForBatch(previousBatch.id)
+            val savedConsumptionRows = productionConsumptionsForBatch(previousBatch.id)
+            val savedConsumptions = savedConsumptionRows
                 .associate { it.productId to it.quantityMilliUnits }
             require(requestedConsumptions == savedConsumptions) {
                 "La referencia de producción ya fue utilizada con ingredientes diferentes."
             }
+            val retryOutput = findProduct(batch.productId)
+                ?: throw IllegalArgumentException("El producto terminado del reintento ya no existe.")
+            val retryCurrency = requireValidOperationCurrency(
+                retryOutput.costCurrencyCode,
+                "costo del producto terminado ${retryOutput.name}"
+            )
+            require(previousBatch.costCurrencyCode == retryCurrency) {
+                "La moneda del lote de producción ya no coincide con la moneda de costo del producto terminado."
+            }
+            require(savedConsumptionRows.all { saved ->
+                saved.costCurrencyCode == retryCurrency &&
+                    findProduct(saved.productId)?.costCurrencyCode == retryCurrency
+            }) {
+                "La moneda de un consumo guardado ya no coincide con la moneda del lote o del ingrediente."
+            }
+            val outputMovements = stockMovementsForProduct(batch.productId)
+                .filter { it.sourceId == batch.id }
+            require(outputMovements.size == 1) {
+                "El historial de inventario del lote de producción está incompleto o duplicado."
+            }
+            val outputMovement = outputMovements.single()
+            require(
+                outputMovement.movementType == "PRODUCTION" &&
+                    outputMovement.direction == "IN" &&
+                    outputMovement.quantityMilliUnits == previousBatch.quantityMilliUnits &&
+                    outputMovement.createdAt == previousBatch.createdAt &&
+                    outputMovement.costCurrencyCode == retryCurrency
+            ) {
+                "El movimiento de entrada del lote no coincide con su registro de producción."
+            }
+            savedConsumptionRows.forEach { saved ->
+                val ingredientMovements = stockMovementsForProduct(saved.productId)
+                    .filter { it.sourceId == batch.id }
+                val ingredientMovement = ingredientMovements.singleOrNull()
+                require(
+                    ingredientMovement != null &&
+                        ingredientMovement.movementType == "PRODUCTION_CONSUMPTION" &&
+                        ingredientMovement.direction == "OUT" &&
+                        ingredientMovement.quantityMilliUnits == saved.quantityMilliUnits &&
+                        ingredientMovement.createdAt == previousBatch.createdAt &&
+                        ingredientMovement.costCurrencyCode == retryCurrency &&
+                        ingredientMovement.costBeforeCents == saved.unitCostCents &&
+                        ingredientMovement.costAfterCents == saved.unitCostCents
+                ) {
+                    "El movimiento de consumo de ${saved.productId} no coincide con el lote de producción."
+                }
+            }
             if (newProduct != null) {
                 val savedProduct = findProduct(batch.productId)
+                val expectedProduct = newProduct.copy(
+                    sku = newProduct.sku.trim(),
+                    name = newProduct.name.trim(),
+                    costCents = 0L,
+                    stockMilliUnits = 0L
+                )
                 require(
-                    savedProduct != null &&
-                        savedProduct.sku == newProduct.sku.trim() &&
-                        savedProduct.name == newProduct.name.trim() &&
-                        savedProduct.priceCents == newProduct.priceCents &&
-                        savedProduct.updatedAt == newProduct.updatedAt
+                    savedProduct?.copy(costCents = 0L, stockMilliUnits = 0L) == expectedProduct
                 ) {
                     "La referencia de producción ya fue utilizada con datos de producto diferentes."
                 }
@@ -4930,7 +6104,7 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(batch.createdAt)
+        requireOpenPeriod(batch.createdAt, batch.costCurrencyCode)
         require(batch.quantityMilliUnits > 0L) { "La cantidad producida debe ser mayor que cero." }
         require(batch.createdAt.isNotBlank()) { "La fecha de producción es obligatoria." }
         require(batch.mode == "quick" || batch.mode == "recipe") { "El tipo de producción no es válido." }
@@ -4952,6 +6126,10 @@ LIMIT :limit OFFSET :offset
         }
         val output = findProduct(batch.productId) ?: throw IllegalArgumentException("El producto terminado no existe.")
         require(output.active) { "El producto terminado está inactivo." }
+        val outputCostCurrency = requireValidOperationCurrency(
+            output.costCurrencyCode,
+            "costo del producto terminado ${output.name}"
+        )
         require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual de ${output.name} no está configurado. Corrige su costo antes de fabricar más unidades." }
         require(consumptions.all { it.quantityMilliUnits > 0L }) { "Las cantidades de ingredientes deben ser mayores que cero." }
         require(consumptions.none { it.productId == batch.productId }) { "El producto terminado no puede consumirse como ingrediente del mismo lote." }
@@ -4968,6 +6146,13 @@ LIMIT :limit OFFSET :offset
             val ingredient = findProduct(ingredientId)
                 ?: throw IllegalArgumentException("Uno de los ingredientes ya no existe.")
             require(ingredient.active) { "Un ingrediente está inactivo: ${ingredient.name}." }
+            val ingredientCostCurrency = requireValidOperationCurrency(
+                ingredient.costCurrencyCode,
+                "costo del ingrediente ${ingredient.name}"
+            )
+            require(ingredientCostCurrency == outputCostCurrency) {
+                "No se puede fabricar ${output.name} con ${ingredient.name}: sus costos están en monedas diferentes ($outputCostCurrency y $ingredientCostCurrency). Ajusta la moneda del costo antes de registrar la producción."
+            }
             require(ingredient.costCents > 0L) { "El costo promedio de ${ingredient.name} no está configurado. Registra su costo antes de usarlo en una receta." }
             val quantity = lines.fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
             require(ingredient.stockMilliUnits >= quantity) { "Existencia insuficiente de ${ingredient.name}. Disponible: ${ingredient.stockMilliUnits / 1000.0}." }
@@ -4979,7 +6164,8 @@ LIMIT :limit OFFSET :offset
                 productId = ingredientId,
                 quantityMilliUnits = quantity,
                 unitCostCents = ingredient.costCents,
-                totalCostCents = lineCost
+                totalCostCents = lineCost,
+                costCurrencyCode = ingredientCostCurrency
             )
         }
         require(batch.additionalCostCents >= 0L) { "Los costos adicionales no pueden ser negativos." }
@@ -5000,7 +6186,11 @@ LIMIT :limit OFFSET :offset
                 .add(BigInteger.valueOf(batch.quantityMilliUnits).multiply(BigInteger.valueOf(unitCost))),
             BigInteger.valueOf(nextStock)
         )
-        val savedBatch = batch.copy(totalCostCents = totalCost, unitCostCents = unitCost)
+        val savedBatch = batch.copy(
+            totalCostCents = totalCost,
+            unitCostCents = unitCost,
+            costCurrencyCode = outputCostCurrency
+        )
         insertProductionBatch(savedBatch)
         if (normalizedLines.isNotEmpty()) {
             insertProductionConsumptions(normalizedLines)
@@ -5018,7 +6208,9 @@ LIMIT :limit OFFSET :offset
                     balanceAfterMilliUnits = after,
                     reference = "Consumo de producción ${batch.id}",
                     sourceId = batch.id, createdAt = batch.createdAt,
-                    costBeforeCents = ingredient.costCents, costAfterCents = ingredient.costCents
+                    costBeforeCents = ingredient.costCents,
+                    costAfterCents = ingredient.costCents,
+                    costCurrencyCode = outputCostCurrency
                 )))
             }
         }
@@ -5033,7 +6225,9 @@ LIMIT :limit OFFSET :offset
             balanceAfterMilliUnits = nextStock,
             reference = "Producción propia ${batch.id}",
             sourceId = batch.id, createdAt = batch.createdAt,
-            costBeforeCents = output.costCents, costAfterCents = weightedCost
+            costBeforeCents = output.costCents,
+            costAfterCents = weightedCost,
+            costCurrencyCode = outputCostCurrency
         )))
     }
 
@@ -5240,7 +6434,8 @@ LIMIT :limit OFFSET :offset
      */
     @Transaction
     open suspend fun recordPerformedServiceCharge(charge: ServiceChargeEntity) {
-        requireOpenPeriod(charge.performedAt)
+        requireValidOperationCurrency(charge.currencyCode, "el cargo de servicio")
+        requireOpenPeriod(charge.performedAt, charge.currencyCode)
         require(charge.id.isNotBlank() && charge.description.isNotBlank()) {
             "La descripción del servicio es obligatoria."
         }
@@ -5293,6 +6488,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, charge.currencyCode, "el cobro de servicio")
         if (!externalReference.isNullOrBlank()) {
             val existing = servicePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5300,10 +6496,23 @@ LIMIT :limit OFFSET :offset
                     existing.paidAt == paidAt && existing.note == note.trim() &&
                     existing.paymentMethod == paymentMethod && existing.reversedAt == null
                 ) { "La referencia del cobro ya existe con datos diferentes." }
-                require(bankAccountMovementByReference(
+                val existingMovement = bankAccountMovementByReference(
                     "SERVICE_PAYMENT", existing.id, "SERVICE_PAYMENT"
-                )?.bankAccountId == bankAccountId) {
-                    "La referencia del cobro ya está asociada a otra cuenta bancaria."
+                )
+                require(
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.id == "service-payment:${existing.id}" &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.movementType == "SERVICE_PAYMENT" &&
+                        existingMovement.referenceType == "SERVICE_PAYMENT" &&
+                        existingMovement.referenceId == existing.id &&
+                        existingMovement.amountCents == amountCents &&
+                        existingMovement.occurredAt == paidAt &&
+                        existingMovement.createdAt == paidAt &&
+                        existingMovement.reversalOfMovementId == null
+                ) {
+                    "El movimiento bancario del cobro de servicio no coincide exactamente con la operación original."
                 }
                 return PaymentValidation.Accepted(
                     com.gestiopro.app.domain.PaymentResult(
@@ -5313,7 +6522,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, charge.currencyCode)
         val alreadyPaid = netServicePaymentsCents(chargeId)
         val validation = applyPayment(
             total = Cents(charge.amountCents),
@@ -5354,27 +6563,34 @@ LIMIT :limit OFFSET :offset
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = servicePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el cobro de servicio.")
+        val charge = serviceChargeById(original.chargeId)
+            ?: throw IllegalArgumentException("El cargo de servicio asociado no existe.")
+        val originalMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "service-payment:${original.id}", "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT")
+        if (originalMovement != null) {
+            val account = bankAccountById(originalMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del cobro de servicio ya no existe.")
+            requireBankCurrencyMatch(account, charge.currencyCode, "la reversión del cobro de servicio")
+        }
         if (original.reversedAt != null) {
             require(original.reversedAt == reversedAt &&
                 original.reversalReason == reason.trim()) {
                 "El cobro ya fue revertido con datos diferentes."
             }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"),
+                original.id, "SERVICE_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
         require(original.amountCents > 0L) { "Solo se puede revertir un cobro original." }
         require(reversedAt >= original.paidAt) {
             "La reversión no puede tener fecha anterior al cobro original."
         }
-        requireOpenPeriod(reversedAt)
-        val charge = serviceChargeById(original.chargeId)
-            ?: throw IllegalArgumentException("El cargo de servicio asociado no existe.")
+        requireOpenPeriod(reversedAt, charge.currencyCode)
         require(charge.status != "voided") { "No se puede revertir un cobro de un cargo anulado." }
         check(markServicePaymentReversed(paymentId, reversedAt, reason.trim()) == 1) {
             "El cobro cambió durante la reversión."
         }
-        val originalMovement = bankAccountMovementByReference(
-            "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"
-        )
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "service-payment-reversal:" + original.id,

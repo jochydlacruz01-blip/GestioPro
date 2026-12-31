@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 40
+    private const val SUPPORTED_SCHEMA_VERSION = 46
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -489,6 +489,124 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
             if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
+            if (backupSchemaVersion >= 39) {
+                val reversalMovementIndexIsUnique = database.rawQuery(
+                    "PRAGMA index_list(bank_account_movements)", null
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    val uniqueIndex = cursor.getColumnIndex("unique")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && uniqueIndex >= 0 &&
+                            cursor.getString(nameIndex) == "index_bank_account_movements_reversalOfMovementId" &&
+                            cursor.getInt(uniqueIndex) == 1
+                        ) found = true
+                    }
+                    found
+                }
+                check(reversalMovementIndexIsUnique) {
+                    "La copia v39 no conserva el índice único de reversión de movimientos bancarios."
+                }
+            }
+            if (backupSchemaVersion >= 41) {
+                val transferColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(cash_bank_transfers)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) transferColumns += cursor.getString(nameIndex)
+                }
+                check("reversalOfTransferId" in transferColumns) {
+                    "La copia v41 no conserva el vínculo de reversión de transferencias bancarias."
+                }
+                val reversalIndexIsUnique = database.rawQuery(
+                    "PRAGMA index_list(cash_bank_transfers)", null
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    val uniqueIndex = cursor.getColumnIndex("unique")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && uniqueIndex >= 0 &&
+                            cursor.getString(nameIndex) == "index_cash_bank_transfers_reversalOfTransferId" &&
+                            cursor.getInt(uniqueIndex) == 1
+                        ) found = true
+                    }
+                    found
+                }
+                check(reversalIndexIsUnique) {
+                    "La copia v41 no conserva el índice único de reversión bancaria."
+                }
+            }
+            if (backupSchemaVersion >= 42) {
+                val currencyTables = setOf(
+                    "sales", "purchases", "expenses", "service_charges", "customers", "suppliers"
+                )
+                currencyTables.forEach { table ->
+                    val columns = mutableSetOf<String>()
+                    database.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        while (cursor.moveToNext()) if (nameIndex >= 0) columns += cursor.getString(nameIndex)
+                    }
+                    check("currencyCode" in columns) {
+                        "La copia v42 no conserva la moneda de las operaciones en $table."
+                    }
+                }
+            }
+            if (backupSchemaVersion >= 43) {
+                val requiredProductCurrencyColumns = setOf("costCurrencyCode", "priceCurrencyCode")
+                val productColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(products)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) productColumns += cursor.getString(nameIndex)
+                }
+                check(productColumns.containsAll(requiredProductCurrencyColumns)) {
+                    "La copia no conserva las monedas independientes de costo y precio de productos."
+                }
+            }
+            if (backupSchemaVersion >= 44) {
+                val closingColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(period_closings)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) closingColumns += cursor.getString(nameIndex)
+                }
+                check("currencyCode" in closingColumns) {
+                    "La copia v44 no conserva la moneda verificada de los cierres mensuales."
+                }
+            }
+            if (backupSchemaVersion >= 46) {
+                val closingCurrencyIndexIsUnique = database.rawQuery(
+                    "PRAGMA index_list(period_closings)", null
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    val uniqueIndex = cursor.getColumnIndex("unique")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && uniqueIndex >= 0 &&
+                            cursor.getString(nameIndex) == "index_period_closings_month_currencyCode" &&
+                            cursor.getInt(uniqueIndex) == 1
+                        ) found = true
+                    }
+                    found
+                }
+                check(closingCurrencyIndexIsUnique) {
+                    "La copia v46 no conserva el índice único de cierres por moneda."
+                }
+            }
+            if (backupSchemaVersion >= 45) {
+                val requiredCostCurrencyColumns = mapOf(
+                    "stock_movements" to "costCurrencyCode",
+                    "production_batches" to "costCurrencyCode",
+                    "production_consumptions" to "costCurrencyCode"
+                )
+                requiredCostCurrencyColumns.forEach { (table, column) ->
+                    val columns = mutableSetOf<String>()
+                    database.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        while (cursor.moveToNext()) if (nameIndex >= 0) columns += cursor.getString(nameIndex)
+                    }
+                    check(column in columns) {
+                        "La copia v45 no conserva la moneda histórica del costo en $table."
+                    }
+                }
+            }
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
@@ -573,6 +691,9 @@ object DatabaseTransfer {
                 } else emptyMap()) +
                 (if (backupSchemaVersion >= 40) {
                     mapOf("bank_accounts" to setOf("accountNumber", "accountType"))
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 46) {
+                    mapOf("cash_opening_balances" to setOf("currencyCode"))
                 } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
             allRequiredColumns.forEach { (table, columns) ->

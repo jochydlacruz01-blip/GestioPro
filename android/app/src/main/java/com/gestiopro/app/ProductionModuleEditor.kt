@@ -52,6 +52,9 @@ import com.gestiopro.app.data.local.ProductionBatchEntity
 import com.gestiopro.app.data.local.ProductionConsumptionEntity
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Currency
+import java.util.Locale
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -130,6 +133,8 @@ fun ProductionModuleEditor(
     }
 
     val output = products.firstOrNull { it.id == outputProductId }
+    val outputCostCurrencyCode = output?.costCurrencyCode?.trim()?.uppercase()
+        ?: if (createNewProduct) BusinessCurrency.code.trim().uppercase() else null
     val ingredientCost = calculateProductionIngredientCost(
         ingredients.mapNotNull { line ->
             products.firstOrNull { it.id == line.productId }?.let { product ->
@@ -338,7 +343,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = quickCost,
                         onValueChange = { quickCost = it; error = null },
-                        label = { Text("Costo total de este lote (${BusinessCurrency.symbol()})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("Costo total de este lote (${outputCostCurrencyCode ?: "moneda no identificada"})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = { Text("Incluye ingredientes, envases y otros costos de fabricación. No registres esos mismos importes otra vez como gastos.") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
@@ -383,6 +388,16 @@ fun ProductionModuleEditor(
                             val product = products.firstOrNull { it.id == ingredientProductId && it.active }
                                 ?: throw IllegalArgumentException("Selecciona un ingrediente válido.")
                             require(product.costCents > 0L) { "El costo promedio de ${product.name} no está configurado. Corrige el costo del ingrediente antes de usarlo." }
+                            val ingredientCurrencyCode = product.costCurrencyCode?.trim()?.uppercase()
+                            require(!ingredientCurrencyCode.isNullOrBlank()) {
+                                "La moneda del costo de ${product.name} no está identificada. Corrige el producto antes de usarlo en producción."
+                            }
+                            require(!outputCostCurrencyCode.isNullOrBlank()) {
+                                "La moneda del costo del producto terminado no está identificada. Corrige el producto antes de fabricar."
+                            }
+                            require(ingredientCurrencyCode == outputCostCurrencyCode) {
+                                "No puedes combinar ${ingredientCurrencyCode} con ${outputCostCurrencyCode} en la misma receta. Usa costos en una sola moneda."
+                            }
                             val current = ingredients.filter { it.productId == product.id }.sumOf { it.quantityMilliUnits }
                             require(current + qty <= product.stockMilliUnits) {
                                 "No hay suficiente existencia de ${product.name}. Disponible: ${product.stockMilliUnits / 1000.0}."
@@ -416,7 +431,7 @@ fun ProductionModuleEditor(
                                         .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
                                         .longValueExact()
                                     Text(
-                                        "Costo unitario: ${BusinessCurrency.format(product.costCents)} · Total: ${BusinessCurrency.format(lineCost)}",
+                                        "Costo unitario: ${formatProductionMoney(product.costCents, product.costCurrencyCode)} · Total: ${formatProductionMoney(lineCost, product.costCurrencyCode)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -445,7 +460,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
-                        label = { Text("Otros costos del lote (${BusinessCurrency.symbol()}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("Otros costos del lote (${outputCostCurrencyCode ?: "moneda no identificada"}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = {
                             Text(
                                 additionalCostError ?: "Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.",
@@ -460,9 +475,9 @@ fun ProductionModuleEditor(
                     val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
                         runCatching { parseProductionMoney(it) }.getOrNull()
                     }
-                    Text("Costo calculado de ingredientes: ${BusinessCurrency.format(ingredientCost)}", fontWeight = FontWeight.SemiBold)
+                    Text("Costo calculado de ingredientes: ${formatProductionMoney(ingredientCost, outputCostCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                     if (additionalCostError == null) {
-                        Text("Costo total estimado: ${BusinessCurrency.format(ingredientCost + (extraCost ?: 0L))}", fontWeight = FontWeight.Bold)
+                        Text("Costo total estimado: ${formatProductionMoney(ingredientCost + (extraCost ?: 0L), outputCostCurrencyCode)}", fontWeight = FontWeight.Bold)
                     } else {
                         Text("Corrige los otros costos para calcular el total estimado.", color = MaterialTheme.colorScheme.error)
                     }
@@ -492,15 +507,28 @@ fun ProductionModuleEditor(
                         } else salePrice.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
                     }
                     if (unitCostPreview != null) {
-                        Text("Costo unitario de producción: ${BusinessCurrency.format(unitCostPreview)}", fontWeight = FontWeight.SemiBold)
+                        Text("Costo unitario de producción: ${formatProductionMoney(unitCostPreview, outputCostCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                     }
+                    val salePriceCurrencyCode = if (createNewProduct) BusinessCurrency.code else output?.priceCurrencyCode
                     if (salePricePreview != null) {
-                        Text("Precio de venta: ${BusinessCurrency.format(salePricePreview)}", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Ganancia estimada por unidad: ${BusinessCurrency.format(salePricePreview - (unitCostPreview ?: 0L))}",
-                            color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("Precio de venta: ${formatProductionMoney(salePricePreview, salePriceCurrencyCode)}", fontWeight = FontWeight.SemiBold)
+                        if (unitCostPreview == null) {
+                            Text(
+                                "Ganancia no calculada: falta un costo unitario válido.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (productionProfitCurrenciesMatch(outputCostCurrencyCode, salePriceCurrencyCode)) {
+                            Text(
+                                "Ganancia estimada por unidad: ${formatProductionMoney(salePricePreview - unitCostPreview, outputCostCurrencyCode)}",
+                                color = if (salePricePreview >= unitCostPreview) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                "Ganancia no comparable: precio en ${salePriceCurrencyCode ?: "moneda no identificada"} y costo en ${outputCostCurrencyCode ?: "moneda no identificada"}. No se realiza conversión automática.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -536,7 +564,18 @@ fun ProductionModuleEditor(
                                     val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
                                     val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
                                     require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
-                                    if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
+                                    if (recipeMode) {
+                                        require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
+                                        require(!outputCostCurrencyCode.isNullOrBlank()) {
+                                            "La moneda del costo del producto terminado no está identificada."
+                                        }
+                                        require(ingredients.all { line ->
+                                            products.firstOrNull { it.id == line.productId }?.costCurrencyCode
+                                                ?.trim()?.uppercase() == outputCostCurrencyCode
+                                        }) {
+                                            "Todos los ingredientes y el producto terminado deben usar la misma moneda de costo."
+                                        }
+                                    }
                                     val batchId = UUID.randomUUID().toString()
                                     val createdAt = LocalDateTime.now().toString()
                                     val unitCostEstimate = calculateProductionUnitCostCents(totalCost, quantity)
@@ -548,7 +587,9 @@ fun ProductionModuleEditor(
                                         id = UUID.randomUUID().toString(), sku = newProductSku.trim(),
                                         name = newProductName.trim(), costCents = 0L,
                                         priceCents = configuredSalePrice, stockMilliUnits = 0L,
-                                        active = true, updatedAt = createdAt
+                                        active = true, updatedAt = createdAt,
+                                        costCurrencyCode = BusinessCurrency.code,
+                                        priceCurrencyCode = BusinessCurrency.code
                                     ) else null
                                     val batch = ProductionBatchEntity(
                                         id = batchId,
@@ -657,6 +698,23 @@ internal fun parseProductionMoney(value: String): Long {
     return parsed.movePointRight(2).longValueExact()
 }
 
+
+internal fun productionProfitCurrenciesMatch(costCurrencyCode: String?, priceCurrencyCode: String?): Boolean {
+    val cost = costCurrencyCode?.trim()?.uppercase(Locale.ROOT)
+    val price = priceCurrencyCode?.trim()?.uppercase(Locale.ROOT)
+    return !cost.isNullOrBlank() && cost == price
+}
+
+internal fun formatProductionMoney(cents: Long, currencyCode: String?): String {
+    val amount = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(BigDecimal.valueOf(cents, 2))
+    val normalizedCode = currencyCode?.trim()?.uppercase(Locale.ROOT)
+    val currency = normalizedCode?.let { runCatching { Currency.getInstance(it) }.getOrNull() }
+    return if (currency == null) "Moneda no identificada · $amount"
+    else "${currency.getSymbol(Locale.getDefault())} $amount ($normalizedCode)"
+}
 
 /**
  * Mirrors the DAO's recipe costing: combine every ingredient's quantities first,
