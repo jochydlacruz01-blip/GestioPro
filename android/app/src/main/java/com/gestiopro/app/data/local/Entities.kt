@@ -772,3 +772,61 @@ data class ModuleFeatureSettingsEntity(
     @ColumnInfo(defaultValue = "'BOTH'") val agendaMode: String = "BOTH",
     val updatedAt: String
 )
+
+
+/**
+ * Immutable, auditable exchange-rate snapshot. The decimal is stored as TEXT
+ * so SQLite never converts it through binary floating point.
+ */
+@Entity(
+    tableName = "exchange_rates",
+    indices = [Index(value = ["sourceCurrency", "targetCurrency", "effectiveAt"], unique = true)]
+)
+data class ExchangeRateEntity(
+    @PrimaryKey val id: String,
+    val sourceCurrency: String,
+    val targetCurrency: String,
+    /** Exact decimal text, never REAL/Double. */
+    val rate: String,
+    val effectiveAt: String,
+    val source: String,
+    val createdAt: String
+) {
+    init {
+        com.gestiopro.app.domain.ExchangeRate.fromDecimal(
+            sourceCurrency, targetCurrency, rate, effectiveAt, source
+        )
+        require(id.isNotBlank()) { "El identificador de la tasa es obligatorio." }
+        require(createdAt.isNotBlank()) { "La fecha de registro de la tasa es obligatoria." }
+    }
+
+    fun toDomain() = com.gestiopro.app.domain.ExchangeRate.fromDecimal(
+        sourceCurrency, targetCurrency, rate, effectiveAt, source
+    )
+}
+
+/**
+ * Currency assigned when a new business operation is confirmed.
+ * No foreign key is intentional: referenceType/referenceId spans several
+ * immutable business ledgers and legacy rows remain unassigned.
+ */
+@Entity(
+    tableName = "transaction_currency_metadata",
+    primaryKeys = ["referenceType", "referenceId"],
+    indices = [Index(value = ["currencyCode"])]
+)
+data class TransactionCurrencyEntity(
+    val referenceType: String,
+    val referenceId: String,
+    val currencyCode: String,
+    val recordedAt: String
+) {
+    init {
+        require(referenceType.isNotBlank()) { "El tipo de operación es obligatorio." }
+        require(referenceId.isNotBlank()) { "La referencia de operación es obligatoria." }
+        require(com.gestiopro.app.domain.Money.isSupportedCurrency(currencyCode)) {
+            "Código de moneda ISO 4217 no soportado."
+        }
+        require(recordedAt.isNotBlank()) { "La fecha de asignación de moneda es obligatoria." }
+    }
+}
