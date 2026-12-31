@@ -260,6 +260,21 @@ class CurrencyPersistenceInstrumentedTest {
             assertEquals(6100L, foreignMetadata.baseAmountCents)
             assertEquals(usdRate.id, foreignMetadata.exchangeRateId)
             assertEquals(usdRate, dao.exchangeRateById(usdRate.id))
+            val foreignPurchasePayment = dao.registerSupplierPayment(
+                purchaseId = foreignPurchase.id,
+                amountCents = 200L,
+                paidAt = now,
+                note = "Abono en moneda base",
+                externalReference = "currency-supplier-payment-base-001",
+                paymentMethod = "Efectivo"
+            )
+            assertTrue(foreignPurchasePayment is com.gestiopro.app.domain.PaymentValidation.Accepted)
+            val foreignPaymentId = dao.supplierPaymentByExternalReference("currency-supplier-payment-base-001")!!.id
+            assertEquals(
+                "Los pagos que salen de caja/cuentas base se registran en la moneda base, no se etiquetan como USD.",
+                "DOP",
+                dao.transactionCurrency("SUPPLIER_PAYMENT", foreignPaymentId)?.currencyCode
+            )
             val supplierPayment = dao.registerSupplierPayment(
                 purchaseId = purchase.id,
                 amountCents = 200L,
