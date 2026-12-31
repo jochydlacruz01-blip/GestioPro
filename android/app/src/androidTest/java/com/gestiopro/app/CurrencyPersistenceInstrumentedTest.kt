@@ -5,6 +5,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.ExchangeRateEntity
+import com.gestiopro.app.data.local.CustomerEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import com.gestiopro.app.data.local.TransactionCurrencyEntity
 import com.gestiopro.app.data.local.ProductEntity
@@ -96,10 +97,16 @@ class CurrencyPersistenceInstrumentedTest {
         try {
             val dao = database.gestionProDao()
             val now = java.time.LocalDateTime.now().toString()
+            val customer = CustomerEntity(
+                id = "currency-customer-001",
+                name = "Cliente de prueba",
+                createdAt = now
+            )
+            dao.insertCustomer(customer)
 
             val sale = SaleEntity(
                 id = "currency-sale-001",
-                customerId = null,
+                customerId = customer.id,
                 subtotalCents = 500L,
                 discountCents = 0L,
                 totalCents = 500L,
