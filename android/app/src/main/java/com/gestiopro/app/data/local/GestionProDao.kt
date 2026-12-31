@@ -4204,7 +4204,10 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         paymentMethod: String = "Efectivo",
         bankAccountId: String? = null,
-        currencyCode: String? = null
+        currencyCode: String? = null,
+        exchangeRate: ExchangeRateEntity? = null,
+        originalAmountMinorUnits: Long? = null,
+        baseCurrencyCode: String? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -4229,8 +4232,42 @@ LIMIT :limit OFFSET :offset
                 }
             }
             currencyCode?.let { code ->
+                val baseCode = baseCurrencyCode ?: code
+                require(Money.isCompatibleWithLegacyCentStorage(code) && Money.isCompatibleWithLegacyCentStorage(baseCode)) {
+                    "La compra y la moneda base deben usar dos decimales."
+                }
+                if (code == baseCode) {
+                    require(exchangeRate == null) { "No se necesita una tasa cuando la compra y la moneda base coinciden." }
+                    require(originalAmountMinorUnits == null || originalAmountMinorUnits == purchase.totalCents) {
+                        "El importe original debe coincidir con el total contabilizado cuando no hay conversión."
+                    }
+                } else {
+                    val rate = exchangeRate ?: throw IllegalArgumentException("Registra una tasa explícita para convertir la compra a la moneda base.")
+                    require(rate.sourceCurrency == code && rate.targetCurrency == baseCode) {
+                        "La tasa no coincide con la moneda de la compra y la moneda base."
+                    }
+                    val original = originalAmountMinorUnits
+                        ?: throw IllegalArgumentException("Falta el total original de la compra.")
+                    val converted = Money.convert(
+                        com.gestiopro.app.domain.CurrencyAmount(original, code),
+                        rate.toDomain()
+                    )
+                    require(converted.currencyCode == baseCode && converted.minorUnits == purchase.totalCents) {
+                        "El total convertido no coincide con el importe contabilizado en la moneda base."
+                    }
+                    insertExchangeRate(rate)
+                }
                 recordTransactionCurrency(
-                    TransactionCurrencyEntity("PURCHASE", purchase.id, code, paidAt)
+                    TransactionCurrencyEntity(
+                        referenceType = "PURCHASE",
+                        referenceId = purchase.id,
+                        currencyCode = code,
+                        recordedAt = paidAt,
+                        originalAmountMinorUnits = originalAmountMinorUnits ?: purchase.totalCents,
+                        baseAmountCents = purchase.totalCents,
+                        baseCurrencyCode = baseCode,
+                        exchangeRateId = exchangeRate?.id
+                    )
                 )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
