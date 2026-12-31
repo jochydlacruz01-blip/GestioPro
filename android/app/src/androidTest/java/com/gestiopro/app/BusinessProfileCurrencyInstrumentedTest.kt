@@ -48,11 +48,33 @@ class BusinessProfileCurrencyInstrumentedTest {
 
     @Test
     fun unsupportedBackupCurrencyFallsBackToDominicanPeso() {
-        val unsupportedBackup = """{"businessName":"Negocio","currencyCode":"EUR"}"""
+        val unsupportedBackup = """{"businessName":"Negocio","currencyCode":"XXX"}"""
 
         BusinessProfile.restoreFromBackup(context, unsupportedBackup)
 
         assertEquals("DOP", BusinessProfile.load(context).currencyCode)
+    }
+
+    @Test
+    fun internationalTwoDecimalCurrenciesPersistAndRestore() {
+        listOf("EUR", "NIO", "COP", "MXN", "CAD", "GBP").forEach { code ->
+            BusinessProfile(currencyCode = code).save(context)
+            assertEquals(code, BusinessProfile.load(context).currencyCode)
+            val backup = BusinessProfile.exportForBackup(context)
+            BusinessProfile(currencyCode = "DOP").save(context)
+            BusinessProfile.restoreFromBackup(context, backup)
+            assertEquals(code, BusinessProfile.load(context).currencyCode)
+        }
+    }
+
+    @Test
+    fun zeroAndThreeDecimalCurrenciesWaitForCurrencyAwareLedgerMigration() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            BusinessProfile(currencyCode = "JPY").save(context)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            BusinessProfile(currencyCode = "KWD").save(context)
+        }
     }
     @Test
     fun productionPreferencePersistsWhenBusinessProfileIsReloaded() {
