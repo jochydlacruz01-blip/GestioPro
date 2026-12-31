@@ -7174,7 +7174,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         !creditMode -> if (isSale) total else baseTotalPreview
                                         else -> cents(initialPayment)
                                     }
-                                    require(initial <= total) { "El abono inicial supera el total." }
+                                    require(initial <= if (isSale) total else baseTotalPreview) { "El abono inicial supera el total contabilizado en la moneda base." }
                                     uiStage = "VALIDATE_CREDIT_CUSTOMER"
                                     require(!creditMode || partyId.isNotBlank()) {
                                         if (isSale) "Selecciona un cliente registrado para vender a crédito."
