@@ -5972,6 +5972,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val context = LocalContext.current
     fun addScannedProduct(product: ProductEntity) {
         try {
+            if (!isSale && purchaseCurrencyCode != BusinessCurrency.code) {
+                productId = product.id
+                priceText = ""
+                qtyText = "1"
+                error = "Escribe el costo unitario en $purchaseCurrencyCode para este proveedor."
+                return
+            }
             val unitPrice = if (isSale) product.priceCents else product.costCents
             cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
             if (isSale) {
@@ -5980,7 +5987,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             } else {
                 // Keep the selected purchase product ready for the next unit scan.
                 productId = product.id
-                priceText = BigDecimal.valueOf(product.costCents, 2).toPlainString()
+                priceText = if (purchaseCurrencyCode == BusinessCurrency.code) BigDecimal.valueOf(product.costCents, 2).toPlainString() else ""
             }
             qtyText = "1"
             productExpanded = false
@@ -6058,6 +6065,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             DropdownMenuItem(
                                 text = { Text("$code${if (code == BusinessCurrency.code) " · Moneda base" else ""}") },
                                 onClick = {
+                                    if (cart.isNotEmpty()) {
+                                        cart = emptyList()
+                                        servicePriceDrafts = emptyMap()
+                                        error = "Se limpió el detalle porque cambiaste la moneda. Vuelve a agregar los artículos con sus precios en $code."
+                                    }
                                     purchaseCurrencyCode = code
                                     purchaseRateText = ""
                                     priceText = ""
@@ -6390,7 +6402,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                         TextButton(
                                                             onClick = {
                                                                 productId = product.id
-                                                                priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
+                                                                priceText = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString() else ""
                                                                 productExpanded = false
                                                                 productSearchQuery = ""
                                                             },
@@ -6696,7 +6708,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             }
                                         }
                                     } else if (purchaseEntryMode == "MANUAL") {
-                                        Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                                        Field("Costo unitario (${transactionCurrency?.getSymbol(Locale("es", "DO")) ?: transactionCurrencyCode})", priceText, { priceText = it }, KeyboardType.Decimal)
                                     }
                                     if (isSale || purchaseEntryMode == "MANUAL") {
                                         Button(
@@ -6925,7 +6937,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     )
                                 )
                                 if (discountExpanded || discountPreviewForToggle > 0L) {
-                                    Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                                    Field("Descuento (${transactionCurrency?.getSymbol(Locale("es", "DO")) ?: transactionCurrencyCode})", discount, { discount = it }, KeyboardType.Decimal)
                                 }
                                 if (isSale) {
                                     FilterChip(
@@ -7061,7 +7073,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Field("Abono inicial (${BusinessCurrency.symbol()})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Field("Abono inicial (${transactionCurrency?.getSymbol(Locale("es", "DO")) ?: transactionCurrencyCode})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                                     Spacer(Modifier.height(5.dp))
                                     Text(
                                         "Opcional. Escribe 0 si toda la operación queda a crédito.",
@@ -7136,7 +7148,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && (isSale || purchaseCurrencyCode == BusinessCurrency.code || purchaseRatePreview != null) && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
