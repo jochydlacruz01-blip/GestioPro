@@ -4112,7 +4112,8 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         paymentMethod: String = "Efectivo",
         serviceLines: List<SaleServiceLineEntity> = emptyList(),
-        bankAccountId: String? = null
+        bankAccountId: String? = null,
+        currencyCode: String? = null
     ): Boolean {
         require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
         require(sale.id == idempotencyKey) {
@@ -4131,6 +4132,12 @@ LIMIT :limit OFFSET :offset
                 existing.deliveryCents == sale.deliveryCents
             require(sameHeader) {
                 "La clave de esta venta ya fue utilizada con otros datos."
+            }
+            val existingCurrency = transactionCurrency("SALE", idempotencyKey)
+            if (existingCurrency != null && currencyCode != null) {
+                require(existingCurrency.currencyCode == currencyCode) {
+                    "La clave de esta venta ya fue utilizada con otra moneda."
+                }
             }
             val savedLines = saleLinesForSale(idempotencyKey)
                 .map { listOf(it.productId, it.description, it.quantityMilliUnits, it.unitPriceCents, it.lineTotalCents) }
@@ -4180,6 +4187,11 @@ LIMIT :limit OFFSET :offset
             serviceLines = serviceLines,
             bankAccountId = bankAccountId
         )
+        currencyCode?.let { code ->
+            recordTransactionCurrency(
+                TransactionCurrencyEntity("SALE", sale.id, code, paidAt)
+            )
+        }
         return true
     }
 
@@ -4191,7 +4203,8 @@ LIMIT :limit OFFSET :offset
         initialPaymentCents: Long,
         paidAt: String,
         paymentMethod: String = "Efectivo",
-        bankAccountId: String? = null
+        bankAccountId: String? = null,
+        currencyCode: String? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -4214,6 +4227,11 @@ LIMIT :limit OFFSET :offset
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el pago inicial al proveedor."
                 }
+            }
+            currencyCode?.let { code ->
+                recordTransactionCurrency(
+                    TransactionCurrencyEntity("PURCHASE", purchase.id, code, paidAt)
+                )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
