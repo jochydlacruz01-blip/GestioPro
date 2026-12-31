@@ -200,6 +200,61 @@ class CurrencyPersistenceInstrumentedTest {
                 currencyCode = "EUR"
             )
             assertEquals("EUR", dao.transactionCurrency("PURCHASE", purchase.id)?.currencyCode)
+            assertEquals(700L, dao.transactionCurrency("PURCHASE", purchase.id)?.originalAmountMinorUnits)
+            assertEquals(700L, dao.transactionCurrency("PURCHASE", purchase.id)?.baseAmountCents)
+
+            val foreignProduct = product.copy(
+                id = "currency-purchase-usd-product",
+                sku = "CUR-USD-001",
+                name = "Producto comprado en dólares"
+            )
+            dao.insertProduct(foreignProduct)
+            val foreignPurchase = PurchaseEntity(
+                id = "currency-purchase-usd-001",
+                supplierId = null,
+                subtotalCents = 6100L,
+                discountCents = 0L,
+                totalCents = 6100L,
+                paidCents = 0L,
+                balanceCents = 6100L,
+                status = "open",
+                createdAt = now
+            )
+            val foreignLine = PurchaseLineEntity(
+                id = "currency-purchase-usd-line-001",
+                purchaseId = foreignPurchase.id,
+                productId = foreignProduct.id,
+                description = foreignProduct.name,
+                quantityMilliUnits = 1000L,
+                unitCostCents = 6100L,
+                lineTotalCents = 6100L
+            )
+            val usdRate = ExchangeRateEntity(
+                id = "usd-dop-purchase-rate-001",
+                sourceCurrency = "USD",
+                targetCurrency = "DOP",
+                rate = "61.00",
+                effectiveAt = java.time.LocalDate.now().toString(),
+                source = "Tasa indicada al registrar la compra",
+                createdAt = now
+            )
+            dao.createPurchaseWithInitialPayment(
+                purchase = foreignPurchase,
+                lines = listOf(foreignLine),
+                initialPaymentCents = 0L,
+                paidAt = now,
+                currencyCode = "USD",
+                exchangeRate = usdRate,
+                originalAmountMinorUnits = 10000L,
+                baseCurrencyCode = "DOP"
+            )
+            val foreignMetadata = dao.transactionCurrency("PURCHASE", foreignPurchase.id)!!
+            assertEquals("USD", foreignMetadata.currencyCode)
+            assertEquals("DOP", foreignMetadata.baseCurrencyCode)
+            assertEquals(10000L, foreignMetadata.originalAmountMinorUnits)
+            assertEquals(6100L, foreignMetadata.baseAmountCents)
+            assertEquals(usdRate.id, foreignMetadata.exchangeRateId)
+            assertEquals(usdRate, dao.exchangeRateById(usdRate.id))
             val supplierPayment = dao.registerSupplierPayment(
                 purchaseId = purchase.id,
                 amountCents = 200L,
