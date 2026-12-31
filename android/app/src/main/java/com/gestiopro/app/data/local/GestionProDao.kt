@@ -4265,6 +4265,8 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        // Do not infer a currency for historical purchases without explicit metadata.
+        val parentCurrency = transactionCurrency("PURCHASE", purchaseId)
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4302,6 +4304,14 @@ LIMIT :limit OFFSET :offset
                 paymentMethod = paymentMethod
             )
         )
+        if (parentCurrency != null) {
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SUPPLIER_PAYMENT",
+                referenceId = supplierPaymentId,
+                currencyCode = parentCurrency.currencyCode,
+                recordedAt = paidAt
+            ))
+        }
         if (bankAccountId != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -4351,6 +4361,9 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
+        // Only propagate a currency explicitly recorded on the parent sale.
+        // Legacy sales without metadata remain unassigned.
+        val parentCurrency = transactionCurrency("SALE", saleId)
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4387,6 +4400,14 @@ LIMIT :limit OFFSET :offset
                 paymentMethod = paymentMethod
             )
         )
+        if (parentCurrency != null) {
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SALE_PAYMENT",
+                referenceId = salePaymentId,
+                currencyCode = parentCurrency.currencyCode,
+                recordedAt = paidAt
+            ))
+        }
         if (bankAccountId != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
