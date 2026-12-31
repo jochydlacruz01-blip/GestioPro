@@ -7189,10 +7189,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     val sourceTotalMinorUnits = Math.subtractExact(subtotal, off)
                                     val savedCart = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) cart else cart.map { line ->
                                         val convertedUnitCost = convertPurchaseAmountToBase(line.unitPriceCents)
-                                        line.copy(
-                                            unitPriceCents = convertedUnitCost,
-                                            lineTotalCents = com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, convertedUnitCost)
-                                        )
+                                        line.copy(unitPriceCents = convertedUnitCost)
                                     }
                                     val baseDiscount = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) off else convertPurchaseAmountToBase(off)
                                     val baseInitial = initial
