@@ -268,7 +268,7 @@ abstract class GestionProDao {
         require(account.accountType in setOf("Ahorro", "Corriente")) {
             "El tipo de cuenta debe ser Ahorro o Corriente."
         }
-        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(BankAccountCurrency.isSupported(account.currency)) { "Selecciona una moneda ISO 4217 válida con dos decimales." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
@@ -303,7 +303,7 @@ abstract class GestionProDao {
         require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
         require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
         require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
-        require(currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(BankAccountCurrency.isSupported(currency)) { "Selecciona una moneda ISO 4217 válida con dos decimales." }
         require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
         val existing = bankAccountById(accountId)
             ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
