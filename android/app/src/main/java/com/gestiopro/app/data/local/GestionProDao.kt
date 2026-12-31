@@ -4220,17 +4220,6 @@ LIMIT :limit OFFSET :offset
             // This nested @Transaction runs inside this method's Room transaction.
             // It validates lines, updates stock/cost, and inserts purchase + movement rows.
             createPurchaseWithLines(purchase, lines)
-            if (initialPaymentCents > 0L) {
-                stage = "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE"
-                val result = registerSupplierPayment(
-                    purchase.id, initialPaymentCents, paidAt, "Pago inicial",
-                    paymentMethod = paymentMethod,
-                    bankAccountId = bankAccountId
-                )
-                check(result is PaymentValidation.Accepted) {
-                    "No se pudo registrar el pago inicial al proveedor."
-                }
-            }
             currencyCode?.let { code ->
                 val baseCode = baseCurrencyCode ?: code
                 require(Money.isCompatibleWithLegacyCentStorage(code) && Money.isCompatibleWithLegacyCentStorage(baseCode)) {
@@ -4272,6 +4261,17 @@ LIMIT :limit OFFSET :offset
                         exchangeRateId = exchangeRate?.id
                     )
                 )
+            }
+            if (initialPaymentCents > 0L) {
+                stage = "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE"
+                val result = registerSupplierPayment(
+                    purchase.id, initialPaymentCents, paidAt, "Pago inicial",
+                    paymentMethod = paymentMethod,
+                    bankAccountId = bankAccountId
+                )
+                check(result is PaymentValidation.Accepted) {
+                    "No se pudo registrar el pago inicial al proveedor."
+                }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -4348,7 +4348,7 @@ LIMIT :limit OFFSET :offset
             recordTransactionCurrency(TransactionCurrencyEntity(
                 referenceType = "SUPPLIER_PAYMENT",
                 referenceId = supplierPaymentId,
-                currencyCode = parentCurrency.currencyCode,
+                currencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode,
                 recordedAt = paidAt
             ))
         }
