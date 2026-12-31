@@ -597,6 +597,53 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun managementAccountListIncludesActiveLegacyAccountsWithoutAccountNumber() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val legacyAccount = BankAccountEntity(
+                id = "legacy-account-without-number",
+                bankName = "Banco legado",
+                accountName = "Cuenta pendiente",
+                accountNumber = "",
+                accountType = "Sin especificar",
+                currency = "USD",
+                active = true,
+                createdAt = now,
+                updatedAt = now
+            )
+            val completeAccount = account("Banco operativo", "Cuenta completa", "USD", now)
+            val inactiveAccount = account("Banco inactivo", "Cuenta desactivada", "USD", now).copy(active = false)
+            dao.insertBankAccount(legacyAccount)
+            dao.insertBankAccount(completeAccount)
+            dao.insertBankAccount(inactiveAccount)
+
+            assertEquals(
+                "Los selectores operativos solo deben ofrecer cuentas activas con número completo.",
+                listOf(completeAccount.id),
+                dao.activeBankAccounts().map { it.id }
+            )
+            assertEquals(
+                "El centro de administración debe mostrar todas las cuentas activas, incluso si falta completar el número, y excluir las inactivas.",
+                setOf(legacyAccount.id, completeAccount.id),
+                dao.activeBankAccountsForManagement().map { it.id }.toSet()
+            )
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertTrue(
+                "El saldo por cuenta debe conservar la cuenta histórica aunque todavía no tenga número.",
+                balances.any { it.accountId == legacyAccount.id }
+            )
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
