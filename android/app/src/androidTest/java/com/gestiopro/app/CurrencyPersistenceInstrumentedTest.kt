@@ -136,7 +136,7 @@ class CurrencyPersistenceInstrumentedTest {
                     idempotencyKey = sale.id,
                     sale = sale,
                     lines = emptyList(),
-                    initialPaymentCents = 0L,
+                    initialPaymentCents = 500L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
                     currencyCode = "KWD"
