@@ -166,6 +166,57 @@ class CurrencyPersistenceInstrumentedTest {
             val salePaymentId = dao.paymentByExternalReference("currency-sale-payment-001")!!.id
             assertEquals("KWD", dao.transactionCurrency("SALE_PAYMENT", salePaymentId)?.currencyCode)
 
+            // A foreign-currency sale is posted to the base-currency ledger;
+            // later collections must inherit the ledger currency, not the invoice currency.
+            val foreignSale = sale.copy(
+                id = "currency-sale-foreign-002",
+                totalCents = 900L,
+                balanceCents = 900L,
+                subtotalCents = 900L
+            )
+            assertTrue(
+                dao.createSaleWithInitialPaymentIdempotent(
+                    idempotencyKey = foreignSale.id,
+                    sale = foreignSale,
+                    lines = emptyList(),
+                    initialPaymentCents = 0L,
+                    paidAt = now,
+                    serviceLines = listOf(serviceLine.copy(
+                        id = "currency-sale-line-foreign-002",
+                        saleId = foreignSale.id,
+                        unitPriceCents = 900L,
+                        lineTotalCents = 900L
+                    ))
+                )
+            )
+            dao.recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SALE",
+                    referenceId = foreignSale.id,
+                    currencyCode = "USD",
+                    recordedAt = now,
+                    originalAmountMinorUnits = 1500L,
+                    baseAmountCents = 900L,
+                    baseCurrencyCode = "DOP",
+                    exchangeRateId = "usd-dop-2026-12-31"
+                )
+            )
+            val foreignCollection = dao.registerPayment(
+                saleId = foreignSale.id,
+                amountCents = 100L,
+                paidAt = now,
+                note = "Cobro en moneda base",
+                externalReference = "currency-sale-payment-base-002",
+                paymentMethod = "Efectivo"
+            )
+            assertTrue(foreignCollection is com.gestiopro.app.domain.PaymentValidation.Accepted)
+            val foreignCollectionId = dao.paymentByExternalReference("currency-sale-payment-base-002")!!.id
+            assertEquals(
+                "Los cobros que entran a caja/cuentas base deben registrarse en DOP, no etiquetarse como USD.",
+                "DOP",
+                dao.transactionCurrency("SALE_PAYMENT", foreignCollectionId)?.currencyCode
+            )
+
             val product = ProductEntity(
                 id = "currency-purchase-product",
                 sku = "CUR-PUR-001",
