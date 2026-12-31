@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.gestiopro.app.domain.Cents
+import com.gestiopro.app.domain.Money
 import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
