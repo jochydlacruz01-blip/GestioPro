@@ -7,6 +7,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.ExchangeRateEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import com.gestiopro.app.data.local.TransactionCurrencyEntity
+import com.gestiopro.app.data.local.ProductEntity
+import com.gestiopro.app.data.local.PurchaseEntity
+import com.gestiopro.app.data.local.PurchaseLineEntity
+import com.gestiopro.app.data.local.SaleEntity
+import com.gestiopro.app.data.local.SaleServiceLineEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -81,4 +86,103 @@ class CurrencyPersistenceInstrumentedTest {
             ExchangeRateEntity("bad-rate", "USD", "DOP", "0", "2026-12-31", "Manual", "2026-12-31T09:00:00")
         }.isFailure)
     }
+    @Test
+    fun newSalesAndPurchasesCaptureTheirCurrencyAtCommitTime() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = java.time.LocalDateTime.now().toString()
+
+            val sale = SaleEntity(
+                id = "currency-sale-001",
+                customerId = null,
+                subtotalCents = 500L,
+                discountCents = 0L,
+                totalCents = 500L,
+                paidCents = 0L,
+                balanceCents = 500L,
+                status = "open",
+                createdAt = now
+            )
+            val serviceLine = SaleServiceLineEntity(
+                id = "currency-sale-line-001",
+                saleId = sale.id,
+                serviceId = null,
+                description = "Servicio de prueba",
+                quantityMilliUnits = 1000L,
+                unitPriceCents = 500L,
+                lineTotalCents = 500L,
+                unitCostCents = 0L
+            )
+            assertTrue(
+                dao.createSaleWithInitialPaymentIdempotent(
+                    idempotencyKey = sale.id,
+                    sale = sale,
+                    lines = emptyList(),
+                    initialPaymentCents = 0L,
+                    paidAt = now,
+                    serviceLines = listOf(serviceLine),
+                    currencyCode = "KWD"
+                )
+            )
+            assertEquals("KWD", dao.transactionCurrency("SALE", sale.id)?.currencyCode)
+            assertTrue(
+                !dao.createSaleWithInitialPaymentIdempotent(
+                    idempotencyKey = sale.id,
+                    sale = sale,
+                    lines = emptyList(),
+                    initialPaymentCents = 0L,
+                    paidAt = now,
+                    serviceLines = listOf(serviceLine),
+                    currencyCode = "KWD"
+                )
+            )
+
+            val product = ProductEntity(
+                id = "currency-purchase-product",
+                sku = "CUR-PUR-001",
+                name = "Producto de prueba",
+                costCents = 0L,
+                priceCents = 1000L,
+                stockMilliUnits = 0L,
+                updatedAt = now
+            )
+            dao.insertProduct(product)
+            val purchase = PurchaseEntity(
+                id = "currency-purchase-001",
+                supplierId = null,
+                subtotalCents = 700L,
+                discountCents = 0L,
+                totalCents = 700L,
+                paidCents = 0L,
+                balanceCents = 700L,
+                status = "open",
+                createdAt = now
+            )
+            val purchaseLine = PurchaseLineEntity(
+                id = "currency-purchase-line-001",
+                purchaseId = purchase.id,
+                productId = product.id,
+                description = product.name,
+                quantityMilliUnits = 1000L,
+                unitCostCents = 700L,
+                lineTotalCents = 700L
+            )
+            dao.createPurchaseWithInitialPayment(
+                purchase = purchase,
+                lines = listOf(purchaseLine),
+                initialPaymentCents = 0L,
+                paidAt = now,
+                currencyCode = "EUR"
+            )
+            assertEquals("EUR", dao.transactionCurrency("PURCHASE", purchase.id)?.currencyCode)
+        } finally {
+            database.close()
+        }
+    }
+
 }
