@@ -4188,9 +4188,38 @@ LIMIT :limit OFFSET :offset
             bankAccountId = bankAccountId
         )
         currencyCode?.let { code ->
+            // Sales are currently entered and posted in the business base currency.
+            // Keep both sides explicit so later reporting never has to infer them.
+            val baseCode = code
             recordTransactionCurrency(
-                TransactionCurrencyEntity("SALE", sale.id, code, paidAt)
+                TransactionCurrencyEntity(
+                    referenceType = "SALE",
+                    referenceId = sale.id,
+                    currencyCode = code,
+                    recordedAt = paidAt,
+                    originalAmountMinorUnits = sale.totalCents,
+                    baseAmountCents = sale.totalCents,
+                    baseCurrencyCode = baseCode
+                )
             )
+            // The initial collection is created inside createSaleWithInitialPayment.
+            // Attach its currency only after the parent metadata exists, matching
+            // the same base-currency ledger used by subsequent collections.
+            paymentsForSale(sale.id)
+                .filter { it.note == "Pago inicial" }
+                .forEach { payment ->
+                    recordTransactionCurrency(
+                        TransactionCurrencyEntity(
+                            referenceType = "SALE_PAYMENT",
+                            referenceId = payment.id,
+                            currencyCode = baseCode,
+                            recordedAt = payment.paidAt,
+                            originalAmountMinorUnits = payment.amountCents,
+                            baseAmountCents = payment.amountCents,
+                            baseCurrencyCode = baseCode
+                        )
+                    )
+                }
         }
         return true
     }
