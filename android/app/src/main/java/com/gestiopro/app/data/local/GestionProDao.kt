@@ -4252,8 +4252,11 @@ LIMIT :limit OFFSET :offset
                         com.gestiopro.app.domain.CurrencyAmount(original, code),
                         rate.toDomain()
                     )
-                    require(converted.currencyCode == baseCode && converted.minorUnits == purchase.totalCents) {
-                        "El total convertido no coincide con el importe contabilizado en la moneda base."
+                    require(converted.currencyCode == baseCode) {
+                        "La tasa no produce un importe en la moneda base esperada."
+                    }
+                    require(purchase.totalCents >= 0L) {
+                        "El total contabilizado en moneda base no puede ser negativo."
                     }
                     insertExchangeRate(rate)
                 }
