@@ -618,18 +618,26 @@ class BankAccountLedgerInstrumentedTest {
                 createdAt = now,
                 updatedAt = now
             )
+            val completeAccount = account("Banco operativo", "Cuenta completa", "USD", now)
+            val inactiveAccount = account("Banco inactivo", "Cuenta desactivada", "USD", now).copy(active = false)
             dao.insertBankAccount(legacyAccount)
+            dao.insertBankAccount(completeAccount)
+            dao.insertBankAccount(inactiveAccount)
 
-            assertTrue("Las cuentas sin número no deben habilitarse para nuevas operaciones.", dao.activeBankAccounts().isEmpty())
             assertEquals(
-                "El centro de administración debe mostrar todas las cuentas activas, incluso si falta completar el número.",
-                legacyAccount.id,
-                dao.activeBankAccountsForManagement().single().id
+                "Los selectores operativos solo deben ofrecer cuentas activas con número completo.",
+                listOf(completeAccount.id),
+                dao.activeBankAccounts().map { it.id }
             )
             assertEquals(
-                "El saldo por cuenta debe conservar la cuenta histórica.",
-                legacyAccount.id,
-                dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString()).single().accountId
+                "El centro de administración debe mostrar todas las cuentas activas, incluso si falta completar el número, y excluir las inactivas.",
+                setOf(legacyAccount.id, completeAccount.id),
+                dao.activeBankAccountsForManagement().map { it.id }.toSet()
+            )
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertTrue(
+                "El saldo por cuenta debe conservar la cuenta histórica aunque todavía no tenga número.",
+                balances.any { it.accountId == legacyAccount.id }
             )
         } finally {
             database.close()
