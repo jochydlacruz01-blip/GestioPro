@@ -223,7 +223,8 @@ class CurrencyPersistenceInstrumentedTest {
                 paidCents = 0L,
                 balanceCents = 6100L,
                 status = "open",
-                createdAt = now
+                createdAt = now,
+                dueAt = java.time.LocalDate.now().plusDays(7).toString()
             )
             val foreignLine = PurchaseLineEntity(
                 id = "currency-purchase-usd-line-001",
