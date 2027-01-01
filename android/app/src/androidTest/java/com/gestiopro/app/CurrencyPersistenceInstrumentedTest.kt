@@ -19,6 +19,7 @@ import com.gestiopro.app.data.local.PurchaseReturnEntity
 import com.gestiopro.app.data.local.PurchaseReturnLineEntity
 import com.gestiopro.app.data.local.SaleEntity
 import com.gestiopro.app.data.local.SaleServiceLineEntity
+import com.gestiopro.app.data.local.ServiceChargeEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -469,6 +470,85 @@ class CurrencyPersistenceInstrumentedTest {
                 }.isFailure
             )
             assertEquals("pending", dao.purchaseReturnById(purchaseReturn.id)?.refundStatus)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun serviceChargesCollectionsAndReversalsKeepExplicitCurrencyAndRejectWrongBank() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = java.time.LocalDateTime.now().toString()
+            val usdBank = BankAccountEntity(
+                id = "service-usd-bank", bankName = "Banco USD",
+                accountName = "Cuenta USD", accountNumber = "100200",
+                accountType = "Ahorro", currency = "USD",
+                createdAt = now, updatedAt = now
+            )
+            val dopBank = BankAccountEntity(
+                id = "service-dop-bank", bankName = "Banco DOP",
+                accountName = "Cuenta DOP", accountNumber = "300400",
+                accountType = "Ahorro", currency = "DOP",
+                createdAt = now, updatedAt = now
+            )
+            dao.createBankAccount(usdBank)
+            dao.createBankAccount(dopBank)
+
+            val charge = ServiceChargeEntity(
+                id = "service-currency-charge",
+                appointmentId = null,
+                serviceId = null,
+                customerId = null,
+                description = "Servicio con moneda explícita",
+                performedAt = now,
+                amountCents = 2500L,
+                costCents = null,
+                status = "open",
+                createdAt = now,
+                updatedAt = now
+            )
+            dao.recordPerformedServiceCharge(charge, "DOP")
+            assertEquals("DOP", dao.transactionCurrency("SERVICE_CHARGE", charge.id)?.currencyCode)
+
+            assertTrue(
+                "Un cargo DOP no debe cobrarse en una cuenta USD.",
+                runCatching {
+                    dao.registerServicePayment(
+                        charge.id, 1000L, now, "Abono",
+                        externalReference = "service-wrong-bank",
+                        paymentMethod = "Transferencia",
+                        bankAccountId = usdBank.id
+                    )
+                }.isFailure
+            )
+            assertNull(dao.servicePaymentByExternalReference("service-wrong-bank"))
+            assertEquals(0L, dao.netServicePaymentsCents(charge.id))
+
+            val accepted = dao.registerServicePayment(
+                charge.id, 1000L, now, "Abono",
+                externalReference = "service-correct-bank",
+                paymentMethod = "Transferencia",
+                bankAccountId = dopBank.id
+            )
+            assertTrue(accepted is com.gestiopro.app.domain.PaymentValidation.Accepted)
+            val payment = dao.servicePaymentByExternalReference("service-correct-bank")!!
+            val paymentCurrency = dao.transactionCurrency("SERVICE_PAYMENT", payment.id)!!
+            assertEquals("DOP", paymentCurrency.currencyCode)
+            assertEquals(1000L, paymentCurrency.originalAmountMinorUnits)
+            assertEquals(1000L, paymentCurrency.baseAmountCents)
+            assertEquals("DOP", paymentCurrency.baseCurrencyCode)
+
+            assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
+            val reversalCurrency = dao.transactionCurrency("SERVICE_PAYMENT_REVERSAL", payment.id)!!
+            assertEquals("DOP", reversalCurrency.currencyCode)
+            assertEquals(1000L, reversalCurrency.baseAmountCents)
+            assertEquals(0L, dao.netServicePaymentsCents(charge.id))
         } finally {
             database.close()
         }
