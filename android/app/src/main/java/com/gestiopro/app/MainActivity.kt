@@ -4266,9 +4266,11 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val currencyMetadata = expenseCurrencyMetadata[expense.id]
                                 val originalAmountLabel = currencyMetadata?.let { metadata ->
-                                    val amount = BigDecimal.valueOf(metadata.originalAmountMinorUnits, 2)
-                                        .setScale(2, RoundingMode.HALF_UP).toPlainString()
-                                    "${metadata.currencyCode} $amount"
+                                    metadata.originalAmountMinorUnits?.let { minorUnits ->
+                                        val amount = BigDecimal.valueOf(minorUnits, 2)
+                                            .setScale(2, RoundingMode.HALF_UP).toPlainString()
+                                        "${metadata.currencyCode} $amount"
+                                    } ?: metadata.currencyCode
                                 }
                                 val exchangeRateLabel = currencyMetadata?.exchangeRateId
                                     ?.let(expenseExchangeRates::get)
@@ -4297,9 +4299,11 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             items(voidedExpenses, key = { it.id }) { expense ->
                             val currencyMetadata = expenseCurrencyMetadata[expense.id]
                             val originalAmountLabel = currencyMetadata?.let { metadata ->
-                                val amount = BigDecimal.valueOf(metadata.originalAmountMinorUnits, 2)
-                                    .setScale(2, RoundingMode.HALF_UP).toPlainString()
-                                "${metadata.currencyCode} $amount"
+                                metadata.originalAmountMinorUnits?.let { minorUnits ->
+                                    val amount = BigDecimal.valueOf(minorUnits, 2)
+                                        .setScale(2, RoundingMode.HALF_UP).toPlainString()
+                                    "${metadata.currencyCode} $amount"
+                                } ?: metadata.currencyCode
                             }
                             val exchangeRateLabel = currencyMetadata?.exchangeRateId
                                 ?.let(expenseExchangeRates::get)
