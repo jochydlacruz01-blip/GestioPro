@@ -62,8 +62,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(41, migrations.size)
-        for (version in 1 until 42) {
+        assertEquals(42, migrations.size)
+        for (version in 1 until 43) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -2752,7 +2752,30 @@ class GestionProDaoInstrumentedTest {
         dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp), baseCurrencyCode = "DOP")
         dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId, baseCurrencyCode = "DOP")
 
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            "SALE", "closing-usd-known", "USD", timestamp, 12_345L, 10_000L, "DOP", "rate-usd"
+        ))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            "SALE", "closing-usd-unknown", "USD", timestamp, null, null, null, null
+        ))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            "PURCHASE", "closing-eur-known", "EUR", timestamp, 5_000L, 4_500L, "DOP", "rate-eur"
+        ))
+
         val closing = dao.closePeriod(month, closedAt)
+
+        val currencySnapshot = dao.periodClosingCurrencyBreakdown(closing.id)
+        assertEquals(2, currencySnapshot.size)
+        val usdSales = currencySnapshot.single { it.currencyCode == "USD" && it.referenceType == "SALE" }
+        assertEquals(2, usdSales.recordCount)
+        assertEquals(1, usdSales.knownAmountCount)
+        assertEquals(null, usdSales.originalAmountMinorUnits)
+        assertEquals(null, usdSales.baseAmountCents)
+        val eurPurchases = currencySnapshot.single { it.currencyCode == "EUR" && it.referenceType == "PURCHASE" }
+        assertEquals(1, eurPurchases.recordCount)
+        assertEquals(5_000L, eurPurchases.originalAmountMinorUnits)
+        assertEquals(4_500L, eurPurchases.baseAmountCents)
+        assertEquals("DOP", eurPurchases.baseCurrencyCode)
 
         // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
         // Transfers 3,000 + 2,000 + 700 must not affect the cash closing.
