@@ -564,4 +564,35 @@ class CurrencyPersistenceInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun periodCurrencyMetadataQueryUsesInclusiveStartAndExclusiveEnd() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val rows = listOf(
+                TransactionCurrencyEntity("SALE", "before", "DOP", "2026-11-30T23:59:59", 500L),
+                TransactionCurrencyEntity("SALE", "start", "DOP", "2026-12-01T00:00:00", 12500L),
+                TransactionCurrencyEntity("SALE_PAYMENT", "inside", "USD", "2026-12-31T23:59:59", 2500L),
+                TransactionCurrencyEntity("SALE", "end", "DOP", "2027-01-01T00:00:00", 900L)
+            )
+            rows.forEach { dao.recordTransactionCurrency(it) }
+
+            val result = dao.transactionCurrencyMetadataBetween(
+                "2026-12-01T00:00:00",
+                "2027-01-01T00:00:00"
+            )
+
+            assertEquals(listOf("start", "inside"), result.map { it.referenceId })
+            assertEquals(listOf("DOP", "USD"), result.map { it.currencyCode })
+            assertEquals(listOf(12500L, 2500L), result.map { it.originalAmountMinorUnits })
+        } finally {
+            database.close()
+        }
+    }
+
 }
