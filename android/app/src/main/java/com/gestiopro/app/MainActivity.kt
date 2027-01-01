@@ -652,6 +652,7 @@ catch (error: Exception) {
                                         profit = freshProfit,
                                         currencyCode = BusinessCurrency.code,
                                         money = { cents -> money(cents) },
+                                        currencyMetadata = currencyMetadata,
                                         transactionPage = { pageSize, offset ->
                                             dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
                                         }
