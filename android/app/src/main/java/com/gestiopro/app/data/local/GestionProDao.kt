@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.gestiopro.app.domain.Cents
+import com.gestiopro.app.domain.CurrencyAmount
 import com.gestiopro.app.domain.Money
 import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
@@ -1485,9 +1486,6 @@ abstract class GestionProDao {
         }
         require(originalAmountMinorUnits > 0L) {
             "El importe original debe ser mayor que cero."
-        }
-        require(expense.category.isNotBlank()) {
-            "La moneda base debe ser un código ISO 4217 válido compatible con el almacenamiento actual."
         }
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
