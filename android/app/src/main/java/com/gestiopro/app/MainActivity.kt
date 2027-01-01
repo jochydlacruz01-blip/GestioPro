@@ -4214,7 +4214,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                             now.take(10), "Tasa indicada al registrar el gasto"
                                         ).let { rate ->
                                             ExchangeRateEntity(
-                                                id = UUID.randomUUID().toString(),
+                                                id = "expense-exchange-rate:$operationId",
                                                 sourceCurrency = rate.sourceCurrency,
                                                 targetCurrency = rate.targetCurrency,
                                                 rate = rate.rate.toPlainString(),
