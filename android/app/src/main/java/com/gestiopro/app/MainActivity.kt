@@ -4276,7 +4276,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     ?.let(expenseExchangeRates::get)
                                     ?.let { rate -> "Tasa: 1 ${rate.sourceCurrency} = ${rate.rate} ${rate.targetCurrency}" }
                                 val currencyDetail = if (currencyMetadata != null && currencyMetadata.currencyCode != currencyMetadata.baseCurrencyCode) {
-                                    "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${money(currencyMetadata.baseAmountCents)}" +
+                                    "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${(currencyMetadata.baseAmountCents?.let { money(it) } ?: "no disponible")}" +
                                         (exchangeRateLabel?.let { "\n$it" } ?: "")
                                 } else ""
                                 PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}${currencyDetail}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
@@ -4309,7 +4309,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                 ?.let(expenseExchangeRates::get)
                                 ?.let { rate -> "Tasa: 1 ${rate.sourceCurrency} = ${rate.rate} ${rate.targetCurrency}" }
                             val currencyDetail = if (currencyMetadata != null && currencyMetadata.currencyCode != currencyMetadata.baseCurrencyCode) {
-                                "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${money(currencyMetadata.baseAmountCents)}" +
+                                "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${(currencyMetadata.baseAmountCents?.let { money(it) } ?: "no disponible")}" +
                                     (exchangeRateLabel?.let { "\n$it" } ?: "")
                             } else ""
                             PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}${currencyDetail}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
