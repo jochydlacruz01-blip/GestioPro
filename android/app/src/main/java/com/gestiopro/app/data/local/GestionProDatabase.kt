@@ -47,9 +47,10 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class,
         ExchangeRateEntity::class,
-        TransactionCurrencyEntity::class
+        TransactionCurrencyEntity::class,
+        PeriodClosingCurrencyBreakdownEntity::class
     ],
-    version = 42,
+    version = 43,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -937,6 +938,30 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Stores immutable original-currency totals alongside each monthly close. */
+        internal val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS period_closing_currency_breakdowns (
+                        closingId TEXT NOT NULL,
+                        currencyCode TEXT NOT NULL,
+                        referenceType TEXT NOT NULL,
+                        recordCount INTEGER NOT NULL,
+                        knownAmountCount INTEGER NOT NULL,
+                        originalAmountMinorUnits INTEGER,
+                        baseAmountCents INTEGER,
+                        baseCurrencyCode TEXT,
+                        PRIMARY KEY(closingId, currencyCode, referenceType),
+                        FOREIGN KEY(closingId) REFERENCES period_closings(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_period_closing_currency_breakdowns_currencyCode ON period_closing_currency_breakdowns(currencyCode)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_period_closing_currency_breakdowns_referenceType ON period_closing_currency_breakdowns(referenceType)")
+                // Historical closings remain untouched; no currency is inferred retroactively.
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -948,7 +973,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
             MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39,
-            MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42
+            MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
