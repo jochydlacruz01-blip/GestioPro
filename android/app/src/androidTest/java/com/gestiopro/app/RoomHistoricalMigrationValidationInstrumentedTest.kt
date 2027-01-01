@@ -84,7 +84,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
-    fun migrationThirtySevenToFortyThreePreservesLegacyTransfersAsUnassigned() {
+    fun migrationThirtySevenToThirtyNinePreservesLegacyTransfersAsUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
