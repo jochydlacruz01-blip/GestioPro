@@ -1030,7 +1030,7 @@ class GestionProDaoInstrumentedTest {
                 id = "method-expense", category = "Prueba", description = "Método no permitido",
                 amountCents = 1_000L, occurredAt = timestamp, paymentMethod = "Tarjeta",
                 note = "", createdAt = timestamp
-            ))
+            ), baseCurrencyCode = "DOP")
         }.isFailure)
 
         assertTrue(dao.registerPayment(
@@ -2587,8 +2587,8 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp), baseCurrencyCode = "DOP")
+        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId, baseCurrencyCode = "DOP")
 
         val start = timestamp.substring(0, 10)
         val end = LocalDate.parse(start).plusDays(1).toString()
@@ -2663,8 +2663,8 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp), baseCurrencyCode = "DOP")
+        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId, baseCurrencyCode = "DOP")
 
         val closing = dao.closePeriod(month, closedAt)
 
@@ -4441,7 +4441,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = originalAt
-        ))
+        ), baseCurrencyCode = "DOP")
         val closing = dao.closePeriod(originalMonthKey, cancellationAt)
 
         dao.voidExpense("expense-cross-period-void", "Anulación posterior", cancellationAt)
@@ -4535,7 +4535,7 @@ class GestionProDaoInstrumentedTest {
         dao.recordExpense(ExpenseEntity(
             "cash-opening-expense", "Operativo", "Gasto efectivo", 1_000L,
             now(), "Efectivo", "", now()
-        ))
+        ), baseCurrencyCode = "DOP")
 
         var report = dao.periodReport(monthStart(), nextMonthStart())
         assertTrue(report.cashOpeningConfigured)
@@ -4581,7 +4581,7 @@ class GestionProDaoInstrumentedTest {
                     note = "",
                     createdAt = now()
                 )
-            )
+            , baseCurrencyCode = "DOP")
         }
 
         assertTrue("Un método de pago no reconocido debe rechazarse.", attempt.isFailure)
@@ -4652,7 +4652,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = occurredAt
-        ))
+        ), baseCurrencyCode = "DOP")
         dao.voidExpense("void-cash-expense", "Registro incorrecto", voidedAt)
 
         val report = dao.periodReport(monthStart(), nextMonthStart())
@@ -4682,7 +4682,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = originalAt
-        ))
+        ), baseCurrencyCode = "DOP")
 
         assertTrue(runCatching {
             dao.voidExpense(
@@ -4710,7 +4710,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = timestamp
-        ))
+        ), baseCurrencyCode = "DOP")
 
         dao.voidExpense("expense-1", "Registro duplicado", timestamp)
 
@@ -5080,7 +5080,7 @@ class GestionProDaoInstrumentedTest {
                 paymentMethod = "Efectivo",
                 note = "",
                 createdAt = now()
-            ))
+            ), baseCurrencyCode = "DOP")
         }
 
         assertTrue(attempt.isFailure)
@@ -5230,7 +5230,7 @@ class GestionProDaoInstrumentedTest {
                 paymentMethod = "Efectivo",
                 note = "",
                 createdAt = now()
-            ))
+            ), baseCurrencyCode = "DOP")
         }
 
         assertTrue("No debe aceptarse una fecha inválida para un cobro.", invalidPayment.isFailure)
@@ -6933,8 +6933,8 @@ class GestionProDaoInstrumentedTest {
         dao.recordCashOpeningBalance(cashOpening)
         dao.recordBankOpeningBalance(bankOpening)
         dao.recordBankOpeningBalance(bankOpening)
-        dao.recordExpense(expense)
-        dao.recordExpense(expense)
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
 
         assertEquals(1, dao.cashOpeningBalanceOperationCount(cashOpening.id))
         assertEquals(1, dao.bankOpeningBalanceOperationCount(bankOpening.id))
@@ -7047,13 +7047,13 @@ class GestionProDaoInstrumentedTest {
             amountCents = 1_500L, occurredAt = timestamp, paymentMethod = "Efectivo",
             note = "Ruta", createdAt = timestamp
         )
-        dao.recordExpense(expense)
-        dao.recordExpense(expense)
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
         assertEquals(1, dao.expensesBetween(
             businessDate + "T00:00:00", LocalDate.now().plusDays(1).toString() + "T00:00:00"
         ).count { it.id == expense.id })
         assertTrue(runCatching {
-            dao.recordExpense(expense.copy(amountCents = 1_600L))
+            dao.recordExpense(expense.copy(amountCents = 1_600L), baseCurrencyCode = "DOP")
         }.isFailure)
 
         dao.createProductWithOpeningStock(product(stock = 5_000L).copy(updatedAt = timestamp))
