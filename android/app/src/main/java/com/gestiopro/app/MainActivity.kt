@@ -297,6 +297,7 @@ private data class DashboardLoad(
     val productDemand: List<ProductDemand>,
     val report: PeriodReport,
     val profit: PeriodProfit,
+    val currencyMetadata: List<TransactionCurrencyEntity>,
     val previousClosing: PeriodClosingEntity?,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
