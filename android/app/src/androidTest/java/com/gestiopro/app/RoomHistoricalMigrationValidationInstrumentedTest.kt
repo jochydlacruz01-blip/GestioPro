@@ -67,6 +67,10 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                     assertTrue(cursor.moveToFirst())
                     assertEquals("La migración no debe inventar desgloses para cierres históricos.", 0, cursor.getInt(0))
                 }
+                migrated.query("SELECT COUNT(*) FROM period_closing_currency_breakdowns").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("No se deben crear desgloses para cierres históricos.", 0, cursor.getInt(0))
+                }
                 migrated.query("PRAGMA integrity_check").use { cursor ->
                         assertTrue(cursor.moveToFirst())
                         assertEquals("ok", cursor.getString(0))
@@ -389,7 +393,7 @@ class RoomV39ToV43CurrencyMigrationInstrumentedTest {
                     assertEquals(4000L, cursor.getLong(3))
                     assertEquals(8000L, cursor.getLong(4))
                 }
-                migrated.query("undefined").use { cursor ->
+                migrated.query("SELECT COUNT(*) FROM transaction_currency_metadata").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("No se debe inventar moneda para operaciones históricas.", 0, cursor.getInt(0))
                 }
