@@ -92,7 +92,7 @@ private fun StringBuilder.appendCsvLine(value: String) {
 }
 
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
-fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, currencyCode: String = "DOP"): String {
+fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, currencyCode: String = "DOP", currencyMetadata: List<TransactionCurrencyEntity> = emptyList()): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     val cashNet = calculateNetCashFlowCents(
         report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
@@ -118,6 +118,23 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, 
         appendCsvLine("Saldo por cobrar al cierre del período," + csvTextCell(month) + "," + amount(report.receivablesCents))
         appendCsvLine("Saldo por pagar al cierre del período," + csvTextCell(month) + "," + amount(report.payablesCents))
         appendCsvLine("Nota," + csvCell("Resultado después de gastos no incluye impuestos ni costos no registrados; utilidad no disponible si faltan costos históricos") + ",")
+        if (currencyMetadata.isNotEmpty()) {
+            appendCsvLine("")
+            appendCsvLine("Operaciones por moneda original,Período,Importe original,Moneda")
+            currencyMetadata.groupBy { it.currencyCode to it.referenceType }
+                .toSortedMap(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
+                .forEach { (key, rows) ->
+                    val (originalCurrency, operationType) = key
+                    val fractionDigits = java.util.Currency.getInstance(originalCurrency).defaultFractionDigits.coerceAtLeast(0)
+                    val knownAmounts = rows.mapNotNull { it.originalAmountMinorUnits }
+                    val amount = if (knownAmounts.isEmpty()) {
+                        "NO DISPONIBLE"
+                    } else {
+                        BigDecimal.valueOf(knownAmounts.fold(0L) { total, value -> Math.addExact(total, value) }, fractionDigits).toPlainString()
+                    }
+                    appendCsvLine(csvTextCell(operationType) + "," + csvTextCell(month) + "," + csvCell(amount) + "," + csvCell(originalCurrency))
+                }
+        }
     }
 }
 
