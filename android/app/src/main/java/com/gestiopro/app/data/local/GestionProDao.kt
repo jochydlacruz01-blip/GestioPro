@@ -3298,6 +3298,12 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        val saleReturnCurrency = transactionCurrency("SALE_RETURN", returnId)
+        if (selectedBank != null && saleReturnCurrency != null) {
+            require(selectedBank.currency == saleReturnCurrency.currencyCode) {
+                "La moneda de la cuenta bancaria no coincide con la moneda contable del reembolso."
+            }
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
@@ -3389,6 +3395,12 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        val purchaseReturnCurrency = transactionCurrency("PURCHASE_RETURN", returnId)
+        if (selectedBank != null && purchaseReturnCurrency != null) {
+            require(selectedBank.currency == purchaseReturnCurrency.currencyCode) {
+                "La moneda de la cuenta bancaria no coincide con la moneda contable del reembolso."
+            }
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
