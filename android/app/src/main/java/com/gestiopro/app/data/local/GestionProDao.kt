@@ -3943,6 +3943,7 @@ LIMIT :limit OFFSET :offset
         require(purchaseReturn.reason.isNotBlank())
         val purchase = findPurchase(purchaseReturn.purchaseId)
             ?: throw IllegalArgumentException("La compra no existe.")
+        val purchaseCurrency = transactionCurrency("PURCHASE", purchase.id)
         require(purchase.status != "cancelled") { "No se puede devolver una compra anulada." }
         val originalPurchaseLines = purchaseLinesForPurchase(purchase.id)
         require(lines.map { it.purchaseLineId }.distinct().size == lines.size) {
@@ -4041,6 +4042,19 @@ LIMIT :limit OFFSET :offset
 
         insertPurchaseReturn(normalizedReturn)
         insertPurchaseReturnLines(lines)
+        val returnBaseCurrency = purchaseCurrency?.baseCurrencyCode ?: purchaseCurrency?.currencyCode
+        if (!returnBaseCurrency.isNullOrBlank()) {
+            // Return amounts are stored in the base-currency ledger, not invoice currency units.
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "PURCHASE_RETURN",
+                referenceId = purchaseReturn.id,
+                currencyCode = returnBaseCurrency,
+                recordedAt = purchaseReturn.createdAt,
+                originalAmountMinorUnits = purchaseReturn.amountCents,
+                baseAmountCents = purchaseReturn.amountCents,
+                baseCurrencyCode = returnBaseCurrency
+            ))
+        }
         val nextStatus = when {
             nextBalance == 0L -> "paid"
             nextPaid == 0L -> "open"
@@ -4657,6 +4671,7 @@ LIMIT :limit OFFSET :offset
         require(saleReturn.refundCompletedAt == null)
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        val saleCurrency = transactionCurrency("SALE", sale.id)
         require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
         val originalSaleLines = saleLinesForSale(sale.id)
         require(lines.map { it.saleLineId }.distinct().size == lines.size) { "No repitas una misma línea en la devolución." }
@@ -4768,6 +4783,19 @@ LIMIT :limit OFFSET :offset
         }
         insertSaleReturn(normalizedReturn)
         insertSaleReturnLines(lines)
+        val returnBaseCurrency = saleCurrency?.baseCurrencyCode ?: saleCurrency?.currencyCode
+        if (!returnBaseCurrency.isNullOrBlank()) {
+            // Return amounts are stored in the base-currency ledger.
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SALE_RETURN",
+                referenceId = saleReturn.id,
+                currencyCode = returnBaseCurrency,
+                recordedAt = saleReturn.createdAt,
+                originalAmountMinorUnits = saleReturn.amountCents,
+                baseAmountCents = saleReturn.amountCents,
+                baseCurrencyCode = returnBaseCurrency
+            ))
+        }
         val nextStatus = when {
             nextBalance == 0L -> "paid"
             nextPaid == 0L -> "open"
