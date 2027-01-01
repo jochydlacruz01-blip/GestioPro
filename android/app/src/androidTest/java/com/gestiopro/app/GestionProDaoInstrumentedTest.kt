@@ -4636,6 +4636,74 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun saleAndSupplierPaymentsRejectBankAccountWithCurrencyDifferentFromRecordedBase() = runBlocking {
+        val timestamp = now()
+        val usdBankId = "payment-currency-mismatch-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId,
+            bankName = "Banco USD",
+            accountName = "Cuenta en dólares",
+            currency = "USD",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        val saleId = "payment-currency-mismatch-sale"
+        dao.insertSale(sale(saleId, 610_000L))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "SALE",
+            referenceId = saleId,
+            currencyCode = "USD",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = 10_000L,
+            baseAmountCents = 610_000L,
+            baseCurrencyCode = "DOP"
+        ))
+
+        val purchaseId = "payment-currency-mismatch-purchase"
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId, supplierId = null,
+            subtotalCents = 610_000L, discountCents = 0L, totalCents = 610_000L,
+            paidCents = 0L, balanceCents = 610_000L, status = "open", createdAt = timestamp
+        ))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "PURCHASE",
+            referenceId = purchaseId,
+            currencyCode = "USD",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = 10_000L,
+            baseAmountCents = 610_000L,
+            baseCurrencyCode = "DOP"
+        ))
+
+        assertTrue(runCatching {
+            dao.registerPayment(
+                saleId, 10_000L, timestamp, "Cobro en cuenta incompatible",
+                paymentMethod = "Transferencia", bankAccountId = usdBankId
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.registerSupplierPayment(
+                purchaseId, 10_000L, timestamp, "Pago en cuenta incompatible",
+                paymentMethod = "Transferencia", bankAccountId = usdBankId
+            )
+        }.isFailure)
+
+        assertTrue(dao.paymentsForSale(saleId).isEmpty())
+        assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
+        assertEquals(0L, dao.findSale(saleId)?.paidCents)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(
+            null,
+            dao.bankAccountMovementByReference("SALE_PAYMENT", "payment-currency-mismatch-sale", "SALE_PAYMENT")
+        )
+        assertTrue(
+            dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").isEmpty()
+        )
+    }
+
+    @Test
     fun foreignCurrencyExpensePersistsOriginalRateAndBaseLedgerAmount() = runBlocking {
         val timestamp = now()
         val rate = ExchangeRateEntity(
