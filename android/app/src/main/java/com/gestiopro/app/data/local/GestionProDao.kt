@@ -5408,7 +5408,15 @@ LIMIT :limit OFFSET :offset
      * independent of inventory and never creates a sale or stock movement.
      */
     @Transaction
-    open suspend fun recordPerformedServiceCharge(charge: ServiceChargeEntity) {
+    open suspend fun recordPerformedServiceCharge(
+        charge: ServiceChargeEntity,
+        currencyCode: String? = null
+    ) {
+        currencyCode?.let {
+            require(Money.isCompatibleWithLegacyCentStorage(it)) {
+                "La moneda del servicio debe usar dos decimales mientras el cargo se almacene en centavos."
+            }
+        }
         requireOpenPeriod(charge.performedAt)
         require(charge.id.isNotBlank() && charge.description.isNotBlank()) {
             "La descripción del servicio es obligatoria."
@@ -5436,6 +5444,19 @@ LIMIT :limit OFFSET :offset
             require(serviceById(charge.serviceId) != null) { "El servicio asociado no existe." }
         }
         insertServiceCharge(charge)
+        currencyCode?.let { code ->
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SERVICE_CHARGE",
+                    referenceId = charge.id,
+                    currencyCode = code,
+                    recordedAt = charge.createdAt,
+                    originalAmountMinorUnits = charge.amountCents,
+                    baseAmountCents = charge.amountCents,
+                    baseCurrencyCode = code
+                )
+            )
+        }
     }
 
     /** Partial collections are applied only to the outstanding service balance. */
@@ -5462,6 +5483,15 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
+        // Legacy service charges remain unassigned; only explicit metadata may
+        // constrain the receiving bank account or label the new collection.
+        val chargeCurrency = transactionCurrency("SERVICE_CHARGE", chargeId)
+        if (selectedBank != null && chargeCurrency != null) {
+            val expectedCurrency = chargeCurrency.baseCurrencyCode ?: chargeCurrency.currencyCode
+            require(selectedBank.currency == expectedCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero este cobro se contabiliza en $expectedCurrency."
+            }
+        }
         if (!externalReference.isNullOrBlank()) {
             val existing = servicePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5496,6 +5526,20 @@ LIMIT :limit OFFSET :offset
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (chargeCurrency != null) {
+            val baseCode = chargeCurrency.baseCurrencyCode ?: chargeCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SERVICE_PAYMENT",
+                    referenceId = servicePaymentId,
+                    currencyCode = baseCode,
+                    recordedAt = paidAt,
+                    originalAmountMinorUnits = amountCents,
+                    baseAmountCents = amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         if (bankAccountId != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "service-payment:$servicePaymentId",
@@ -5544,6 +5588,20 @@ LIMIT :limit OFFSET :offset
         val originalMovement = bankAccountMovementByReference(
             "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"
         )
+        transactionCurrency("SERVICE_PAYMENT", original.id)?.let { originalCurrency ->
+            val baseCode = originalCurrency.baseCurrencyCode ?: originalCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SERVICE_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    currencyCode = baseCode,
+                    recordedAt = reversedAt,
+                    originalAmountMinorUnits = original.amountCents,
+                    baseAmountCents = original.amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "service-payment-reversal:" + original.id,
