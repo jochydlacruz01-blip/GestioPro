@@ -4212,7 +4212,8 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                             operationId, category, description, cents(amount),
                                             now, method, note, now
                                         ),
-                                        bankAccountId
+                                        bankAccountId,
+                                        baseCurrencyCode = BusinessCurrency.code
                                     )
                                 }
                                 message = "Gasto registrado."
