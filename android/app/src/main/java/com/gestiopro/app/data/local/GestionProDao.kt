@@ -1451,9 +1451,42 @@ abstract class GestionProDao {
     open suspend fun recordExpense(
         expense: ExpenseEntity,
         bankAccountId: String? = null,
-        baseCurrencyCode: String
+        baseCurrencyCode: String,
+        transactionCurrencyCode: String = baseCurrencyCode,
+        exchangeRate: ExchangeRateEntity? = null,
+        originalAmountMinorUnits: Long = expense.amountCents
     ) {
         require(Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
+            "La moneda base debe usar dos decimales."
+        }
+        require(Money.isCompatibleWithLegacyCentStorage(transactionCurrencyCode)) {
+            "La moneda del gasto debe usar dos decimales."
+        }
+        if (transactionCurrencyCode == baseCurrencyCode) {
+            require(exchangeRate == null) {
+                "No se necesita una tasa cuando el gasto y la moneda base coinciden."
+            }
+            require(originalAmountMinorUnits == expense.amountCents) {
+                "El importe original debe coincidir con el importe contabilizado sin conversión."
+            }
+        } else {
+            val rate = exchangeRate
+                ?: throw IllegalArgumentException("Registra una tasa explícita para convertir el gasto a la moneda base.")
+            require(rate.sourceCurrency == transactionCurrencyCode && rate.targetCurrency == baseCurrencyCode) {
+                "La tasa no coincide con la moneda del gasto y la moneda base."
+            }
+            val converted = Money.convert(
+                CurrencyAmount(originalAmountMinorUnits, transactionCurrencyCode),
+                rate.toDomain()
+            )
+            require(converted.minorUnits == expense.amountCents) {
+                "El equivalente en moneda base no coincide con la tasa y el importe original."
+            }
+        }
+        require(originalAmountMinorUnits > 0L) {
+            "El importe original debe ser mayor que cero."
+        }
+        require(expense.category.isNotBlank()) {
             "La moneda base debe ser un código ISO 4217 válido compatible con el almacenamiento actual."
         }
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
@@ -1486,9 +1519,11 @@ abstract class GestionProDao {
             // Do not backfill currency metadata for pre-migration expenses.
             transactionCurrency("EXPENSE", expense.id)?.let { metadata ->
                 require(
-                    metadata.currencyCode == baseCurrencyCode &&
+                    metadata.currencyCode == transactionCurrencyCode &&
                         metadata.baseCurrencyCode == baseCurrencyCode &&
-                        metadata.baseAmountCents == normalized.amountCents
+                        metadata.originalAmountMinorUnits == originalAmountMinorUnits &&
+                        metadata.baseAmountCents == normalized.amountCents &&
+                        metadata.exchangeRateId == exchangeRate?.id
                 ) { "La referencia del gasto ya existe con otra moneda contable." }
             }
             return
@@ -1511,16 +1546,18 @@ abstract class GestionProDao {
                 "La moneda de la cuenta bancaria (${account.currency}) no coincide con la moneda base del gasto ($baseCurrencyCode)."
             }
         }
+        exchangeRate?.let { insertExchangeRate(it) }
         insertExpense(normalized)
         recordTransactionCurrency(
             TransactionCurrencyEntity(
                 referenceType = "EXPENSE",
                 referenceId = normalized.id,
-                currencyCode = baseCurrencyCode,
+                currencyCode = transactionCurrencyCode,
                 recordedAt = normalized.createdAt,
-                originalAmountMinorUnits = normalized.amountCents,
+                originalAmountMinorUnits = originalAmountMinorUnits,
                 baseAmountCents = normalized.amountCents,
-                baseCurrencyCode = baseCurrencyCode
+                baseCurrencyCode = baseCurrencyCode,
+                exchangeRateId = exchangeRate?.id
             )
         )
         if (bankAccountId != null) {
