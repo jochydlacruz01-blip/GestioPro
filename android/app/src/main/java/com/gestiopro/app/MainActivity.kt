@@ -299,6 +299,7 @@ private data class DashboardLoad(
     val profit: PeriodProfit,
     val currencyMetadata: List<TransactionCurrencyEntity>,
     val previousClosing: PeriodClosingEntity?,
+    val previousClosingCurrencyBreakdown: List<PeriodClosingCurrencyBreakdownEntity>,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
     val recentActivities: List<ReportTransactionRow>,
@@ -326,6 +327,7 @@ private fun GestionProApp(
     var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
     var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
+    var previousClosingCurrencyBreakdown by remember { mutableStateOf(emptyList<PeriodClosingCurrencyBreakdownEntity>()) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
@@ -904,6 +906,7 @@ catch (error: Exception) {
                         reportStart + "T00:00:00", reportEnd + "T00:00:00"
                     ),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
+                    previousClosingCurrencyBreakdown = dao.periodClosingForMonth(previousMonth)?.let { dao.periodClosingCurrencyBreakdown(it.id) } ?: emptyList(),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
                     recentActivities = dao.recentBusinessActivities(10),
@@ -935,6 +938,7 @@ catch (error: Exception) {
             profit = loaded.profit
             reportCurrencyMetadata = loaded.currencyMetadata
             previousClosing = loaded.previousClosing
+            previousClosingCurrencyBreakdown = loaded.previousClosingCurrencyBreakdown
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
             recentActivities = loaded.recentActivities
@@ -3909,6 +3913,24 @@ catch (failure: Exception) {
                                 else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras netas: ${money(closed.purchasesTotalCents)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
                                     if (closed.profitReliable) money(closed.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents)) else "No disponible: existen costos históricos sin verificar."
                             )
+                        }
+                        if (previousClosing != null) {
+                            item {
+                                val snapshot = previousClosingCurrencyBreakdown
+                                val snapshotText = if (snapshot.isEmpty()) {
+                                    "Este cierre no contiene desglose multimoneda guardado. Los cierres históricos anteriores a esta función no se reconstruyen ni se les asigna moneda."
+                                } else snapshot.joinToString("\\n") { row ->
+                                    val digits = java.util.Currency.getInstance(row.currencyCode).defaultFractionDigits.coerceAtLeast(0)
+                                    val original = row.originalAmountMinorUnits?.let {
+                                        BigDecimal.valueOf(it, digits).toPlainString() + " " + row.currencyCode
+                                    } ?: "importe original incompleto/no disponible"
+                                    val base = row.baseAmountCents?.let {
+                                        BigDecimal.valueOf(it, 2).toPlainString() + " " + (row.baseCurrencyCode ?: "")
+                                    } ?: "equivalente base no disponible"
+                                    "${row.referenceType}: $original · $base · ${row.recordCount} registro(s)"
+                                } + "\\n\\nDesglose inmutable capturado al cerrar el período. Las categorías representan tipos de operación distintos y no deben sumarse entre sí."
+                                PanelCard("Desglose multimoneda del cierre", snapshotText)
+                            }
                         }
                         item {
                             OutlinedTextField(
