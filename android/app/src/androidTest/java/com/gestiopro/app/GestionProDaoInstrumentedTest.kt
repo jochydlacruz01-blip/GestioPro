@@ -2765,7 +2765,12 @@ class GestionProDaoInstrumentedTest {
         val closing = dao.closePeriod(month, closedAt)
 
         val currencySnapshot = dao.periodClosingCurrencyBreakdown(closing.id)
-        assertEquals(2, currencySnapshot.size)
+        assertEquals(3, currencySnapshot.size)
+        val baseCurrencyExpenses = currencySnapshot.single { it.currencyCode == "DOP" && it.referenceType == "EXPENSE" }
+        assertEquals(2, baseCurrencyExpenses.recordCount)
+        assertEquals(2, baseCurrencyExpenses.knownAmountCount)
+        assertEquals(1_200L, baseCurrencyExpenses.originalAmountMinorUnits)
+        assertEquals(1_200L, baseCurrencyExpenses.baseAmountCents)
         val usdSales = currencySnapshot.single { it.currencyCode == "USD" && it.referenceType == "SALE" }
         assertEquals(2, usdSales.recordCount)
         assertEquals(1, usdSales.knownAmountCount)
