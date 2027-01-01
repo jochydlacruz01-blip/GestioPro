@@ -2,6 +2,7 @@ package com.gestiopro.app
 
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.PeriodProfit
+import com.gestiopro.app.data.local.TransactionCurrencyEntity
 import com.gestiopro.app.data.local.ReportTransactionRow
 import com.gestiopro.app.data.local.InventoryMovementReportRow
 import com.gestiopro.app.data.local.ReceivableAgingRow
@@ -172,6 +173,28 @@ class ReportExportTest {
         val detailCsv = reportTransactionsCsv(emptyList())
         assertTrue(detailCsv.contains("Fecha,Tipo,Referencia"))
         assertTrue(detailCsv.endsWith("\r\n"))
+    }
+
+
+    @Test
+    fun monthlyCsvSeparatesOriginalCurrenciesAndOperationTypes() {
+        val metadata = listOf(
+            TransactionCurrencyEntity("SALE", "sale-usd", "USD", "2026-12-03T10:00:00", 12_345L),
+            TransactionCurrencyEntity("SALE_PAYMENT", "payment-usd", "USD", "2026-12-04T10:00:00", 5_000L),
+            TransactionCurrencyEntity("SALE", "sale-dop", "DOP", "2026-12-05T10:00:00", 9_999L)
+        )
+        val csv = monthlyReportCsv(
+            "2026-12",
+            PeriodReport(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+            PeriodProfit(0L, true),
+            currencyMetadata = metadata
+        )
+
+        assertTrue(csv.contains("Operaciones por moneda original,Período,Importe original,Moneda"))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",123.45,USD"))
+        assertTrue(csv.contains("\"SALE_PAYMENT\",\"2026-12\",50.00,USD"))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",99.99,DOP"))
+        assertFalse(csv.contains("223.44"))
     }
 
     @Test
