@@ -321,6 +321,7 @@ private fun GestionProApp(
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
+    var reportCurrencyMetadata by remember { mutableStateOf(emptyList<TransactionCurrencyEntity>()) }
     var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
     var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
@@ -851,6 +852,7 @@ catch (error: Exception) {
         // Never leave figures from the previous period visible while the new range loads.
         report = null
         profit = null
+        reportCurrencyMetadata = emptyList()
         cashTransactions = emptyList()
         bankTransactions = emptyList()
         inventoryReportRows = emptyList()
@@ -890,6 +892,9 @@ catch (error: Exception) {
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
                     report = dao.periodReport(reportStart, reportEnd),
                     profit = dao.periodProfit(reportStart, reportEnd),
+                    currencyMetadata = dao.transactionCurrencyMetadataBetween(
+                        reportStart + "T00:00:00", reportEnd + "T00:00:00"
+                    ),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
@@ -920,6 +925,7 @@ catch (error: Exception) {
             productDemand = loaded.productDemand
             report = loaded.report
             profit = loaded.profit
+            reportCurrencyMetadata = loaded.currencyMetadata
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
@@ -3820,6 +3826,35 @@ catch (failure: Exception) {
 
 
                         if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+
+                        item {
+                            val currencyGroups = reportCurrencyMetadata.groupBy { it.currencyCode }.toSortedMap()
+                            PanelCard(
+                                "Operaciones por moneda original",
+                                if (currencyGroups.isEmpty()) {
+                                    "No hay operaciones con moneda explícita registradas en este período. Los movimientos históricos sin metadata permanecen sin moneda asignada."
+                                } else {
+                                    currencyGroups.entries.joinToString("\\n\\n") { (code, rows) ->
+                                        val fractionDigits = runCatching {
+                                            java.util.Currency.getInstance(code).defaultFractionDigits.coerceAtLeast(0)
+                                        }.getOrDefault(2)
+                                        val byType = rows.groupBy { it.referenceType }.toSortedMap()
+                                        val details = byType.entries.joinToString("\\n") { (type, operations) ->
+                                            val knownAmounts = operations.mapNotNull { it.originalAmountMinorUnits }
+                                            val amountText = if (knownAmounts.isEmpty()) {
+                                                "importe original no disponible"
+                                            } else {
+                                                val total = knownAmounts.fold(0L) { sum, amount -> Math.addExact(sum, amount) }
+                                                BigDecimal.valueOf(total, fractionDigits).toPlainString() + " " + code +
+                                                    (if (knownAmounts.size < operations.size) " · ${operations.size - knownAmounts.size} sin importe" else "")
+                                            }
+                                            "$type: $amountText · ${operations.size} registro(s)"
+                                        }
+                                        "$code\\n$details"
+                                    } + "\\n\\nImportes originales por tipo de operación. No sumes categorías entre sí: una venta, su cobro y una reversión son registros distintos. Los registros históricos sin metadata no se asignan automáticamente."
+                                }
+                            )
+                        }
                         item {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
