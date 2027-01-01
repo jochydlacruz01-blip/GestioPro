@@ -3835,12 +3835,12 @@ catch (failure: Exception) {
                                 if (currencyGroups.isEmpty()) {
                                     "No hay operaciones con moneda explícita registradas en este período. Los movimientos históricos sin metadata permanecen sin moneda asignada."
                                 } else {
-                                    currencyGroups.entries.joinToString("\\n\\n") { (code, rows) ->
+                                    currencyGroups.entries.joinToString("\n\n") { (code, rows) ->
                                         val fractionDigits = runCatching {
                                             java.util.Currency.getInstance(code).defaultFractionDigits.coerceAtLeast(0)
                                         }.getOrDefault(2)
                                         val byType = rows.groupBy { it.referenceType }.toSortedMap()
-                                        val details = byType.entries.joinToString("\\n") { (type, operations) ->
+                                        val details = byType.entries.joinToString("\n") { (type, operations) ->
                                             val knownAmounts = operations.mapNotNull { it.originalAmountMinorUnits }
                                             val amountText = if (knownAmounts.isEmpty()) {
                                                 "importe original no disponible"
@@ -3851,8 +3851,8 @@ catch (failure: Exception) {
                                             }
                                             "$type: $amountText · ${operations.size} registro(s)"
                                         }
-                                        "$code\\n$details"
-                                    } + "\\n\\nImportes originales por tipo de operación. No sumes categorías entre sí: una venta, su cobro y una reversión son registros distintos. Los registros históricos sin metadata no se asignan automáticamente."
+                                        "$code\n$details"
+                                    } + "\n\nImportes originales por tipo de operación. No sumes categorías entre sí: una venta, su cobro y una reversión son registros distintos. Los registros históricos sin metadata no se asignan automáticamente."
                                 }
                             )
                         }
