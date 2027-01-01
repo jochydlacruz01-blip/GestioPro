@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import java.util.Currency
 
 class BusinessCurrencyTest {
     private val originalLocale = Locale.getDefault()
@@ -21,6 +22,22 @@ class BusinessCurrencyTest {
             BusinessCurrency.code = "DOP"
             Locale.setDefault(originalLocale)
         }
+    }
+
+    @Test
+    fun currencyPickerSearchMatchesIsoCodeNameAndAccents() {
+        val spanish = Locale("es", "DO")
+        val usDollar = Currency.getInstance("USD")
+        assertTrue(currencyMatchesSearch(usDollar, "USD", spanish))
+        assertTrue(currencyMatchesSearch(usDollar, "usd", spanish))
+        assertTrue(currencyMatchesSearch(usDollar, "dolar estadounidense", spanish))
+        assertTrue(currencyMatchesSearch(usDollar, "dólar", spanish))
+        assertTrue(currencyMatchesSearch(usDollar, usDollar.getSymbol(spanish), spanish))
+        assertTrue(currencyMatchesSearch(usDollar, "Estados Unidos", spanish, setOf("Estados Unidos", "Canadá")))
+        assertTrue(!currencyMatchesSearch(usDollar, "República Dominicana", spanish, setOf("Estados Unidos", "Canadá")))
+        assertTrue(currencyMatchesSearch(Currency.getInstance("DOP"), "República Dominicana", spanish, setOf("República Dominicana")))
+        assertTrue(currencyMatchesSearch(usDollar, "  ", spanish))
+        assertTrue(!currencyMatchesSearch(usDollar, "JPY", spanish))
     }
 
     @Test
