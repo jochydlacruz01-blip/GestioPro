@@ -1190,6 +1190,20 @@ abstract class GestionProDao {
     @Query("SELECT * FROM period_closings ORDER BY month DESC")
     abstract suspend fun allPeriodClosings(): List<PeriodClosingEntity>
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPeriodClosingCurrencyBreakdowns(
+        rows: List<PeriodClosingCurrencyBreakdownEntity>
+    )
+
+    @Query("""
+        SELECT * FROM period_closing_currency_breakdowns
+        WHERE closingId = :closingId
+        ORDER BY currencyCode ASC, referenceType ASC
+    """)
+    abstract suspend fun periodClosingCurrencyBreakdown(
+        closingId: String
+    ): List<PeriodClosingCurrencyBreakdownEntity>
+
     @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
     abstract suspend fun closedPeriodCountForDate(date: String): Int
 
@@ -1331,7 +1345,36 @@ abstract class GestionProDao {
             profitReliable = profit.profitReliable,
             supplierRefundsCents = totals.supplierRefundsCents
         )
+
         insertPeriodClosing(closing)
+        val currencyRows = transactionCurrencyMetadataBetween(
+            "${start}T00:00:00",
+            "${end}T00:00:00"
+        )
+        val currencySnapshots = currencyRows
+            .groupBy { it.currencyCode to it.referenceType }
+            .map { (key, rows) ->
+                val originalKnown = rows.mapNotNull { it.originalAmountMinorUnits }
+                val baseKnown = rows.mapNotNull { it.baseAmountCents }
+                val baseCurrencies = rows.mapNotNull { it.baseCurrencyCode }.distinct()
+                PeriodClosingCurrencyBreakdownEntity(
+                    closingId = closing.id,
+                    currencyCode = key.first,
+                    referenceType = key.second,
+                    recordCount = rows.size,
+                    knownAmountCount = originalKnown.size,
+                    originalAmountMinorUnits = if (originalKnown.size == rows.size) {
+                        originalKnown.fold(0L) { total, amount -> Math.addExact(total, amount) }
+                    } else null,
+                    baseAmountCents = if (baseKnown.size == rows.size && baseCurrencies.size == 1) {
+                        baseKnown.fold(0L) { total, amount -> Math.addExact(total, amount) }
+                    } else null,
+                    baseCurrencyCode = baseCurrencies.singleOrNull()
+                )
+            }
+        if (currencySnapshots.isNotEmpty()) {
+            insertPeriodClosingCurrencyBreakdowns(currencySnapshots)
+        }
         return closing
     }
 
