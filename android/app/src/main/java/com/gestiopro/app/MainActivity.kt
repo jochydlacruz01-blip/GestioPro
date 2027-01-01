@@ -3919,7 +3919,7 @@ catch (failure: Exception) {
                                 val snapshot = previousClosingCurrencyBreakdown
                                 val snapshotText = if (snapshot.isEmpty()) {
                                     "Este cierre no contiene desglose multimoneda guardado. Los cierres históricos anteriores a esta función no se reconstruyen ni se les asigna moneda."
-                                } else snapshot.joinToString("\\n") { row ->
+                                } else snapshot.joinToString("\n") { row ->
                                     val digits = java.util.Currency.getInstance(row.currencyCode).defaultFractionDigits.coerceAtLeast(0)
                                     val original = row.originalAmountMinorUnits?.let {
                                         BigDecimal.valueOf(it, digits).toPlainString() + " " + row.currencyCode
@@ -3928,7 +3928,7 @@ catch (failure: Exception) {
                                         BigDecimal.valueOf(it, 2).toPlainString() + " " + (row.baseCurrencyCode ?: "")
                                     } ?: "equivalente base no disponible"
                                     "${row.referenceType}: $original · $base · ${row.recordCount} registro(s)"
-                                } + "\\n\\nDesglose inmutable capturado al cerrar el período. Las categorías representan tipos de operación distintos y no deben sumarse entre sí."
+                                } + "\n\nDesglose inmutable capturado al cerrar el período. Las categorías representan tipos de operación distintos y no deben sumarse entre sí."
                                 PanelCard("Desglose multimoneda del cierre", snapshotText)
                             }
                         }
