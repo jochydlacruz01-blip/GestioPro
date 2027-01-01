@@ -7,6 +7,7 @@ import android.content.Context
 import com.gestiopro.app.data.local.PeriodProfit
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.ReportTransactionRow
+import com.gestiopro.app.data.local.TransactionCurrencyEntity
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -51,6 +52,10 @@ class ReportPdfExportInstrumentedTest {
                     profit = PeriodProfit(grossProfitCents = 30_000L, profitReliable = true),
                     currencyCode = "DOP",
                     money = { cents -> "RD$ " + "%.2f".format(cents / 100.0) },
+                    currencyMetadata = listOf(
+                        TransactionCurrencyEntity("SALE", "sale-usd", "USD", "2026-12-03T10:00:00", 12_345L),
+                        TransactionCurrencyEntity("SALE_PAYMENT", "payment-usd", "USD", "2026-12-04T10:00:00", 5_000L)
+                    ),
                     transactionPage = { limit, offset ->
                         requestedOffsets += offset
                         rows.drop(offset).take(limit)
