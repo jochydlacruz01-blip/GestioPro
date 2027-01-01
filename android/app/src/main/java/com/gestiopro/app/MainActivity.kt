@@ -640,6 +640,9 @@ catch (error: Exception) {
                                 // Summary, profit and every detail page share one SQLite read snapshot.
                                 val freshReport = dao.periodReport(startDate, endDate)
                                 val freshProfit = dao.periodProfit(startDate, endDate)
+                                val currencyMetadata = dao.transactionCurrencyMetadataBetween(
+                                    startDate + "T00:00:00", endDate + "T00:00:00"
+                                )
                                 context.contentResolver.openOutputStream(uri)?.use { output ->
                                     writePeriodReportPdf(
                                         outputStream = output,
@@ -688,8 +691,11 @@ catch (error: Exception) {
                                 // Summary, profit and every detail page share one SQLite read snapshot.
                                 val freshReport = dao.periodReport(start, end)
                                 val freshProfit = dao.periodProfit(start, end)
+                                val currencyMetadata = dao.transactionCurrencyMetadataBetween(
+                                    start + "T00:00:00", end + "T00:00:00"
+                                )
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code, currencyMetadata))
                                     var offset = 0
                                     var headerWritten = false
                                     while (true) {
