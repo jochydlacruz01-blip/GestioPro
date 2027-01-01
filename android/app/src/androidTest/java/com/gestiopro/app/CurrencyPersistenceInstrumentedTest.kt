@@ -355,6 +355,18 @@ class CurrencyPersistenceInstrumentedTest {
             assertTrue(supplierPayment is com.gestiopro.app.domain.PaymentValidation.Accepted)
             val supplierPaymentId = dao.supplierPaymentByExternalReference("currency-supplier-payment-001")!!.id
             assertEquals("EUR", dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPaymentId)?.currencyCode)
+            assertEquals(200L, dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPaymentId)?.originalAmountMinorUnits)
+            assertEquals(200L, dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPaymentId)?.baseAmountCents)
+
+            assertTrue(dao.reverseSalePayment(salePaymentId, now, "Reversión de prueba"))
+            val saleReversalCurrency = dao.transactionCurrency("SALE_PAYMENT_REVERSAL", salePaymentId)!!
+            assertEquals("DOP", saleReversalCurrency.currencyCode)
+            assertEquals(200L, saleReversalCurrency.baseAmountCents)
+
+            assertTrue(dao.reverseSupplierPayment(supplierPaymentId, now, "Reversión de prueba"))
+            val supplierReversalCurrency = dao.transactionCurrency("SUPPLIER_PAYMENT_REVERSAL", supplierPaymentId)!!
+            assertEquals("EUR", supplierReversalCurrency.currencyCode)
+            assertEquals(200L, supplierReversalCurrency.baseAmountCents)
         } finally {
             database.close()
         }
