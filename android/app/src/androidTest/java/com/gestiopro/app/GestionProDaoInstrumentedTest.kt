@@ -4636,6 +4636,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun foreignCurrencyExpensePersistsOriginalRateAndBaseLedgerAmount() = runBlocking {
+        val timestamp = now()
+        val rate = ExchangeRateEntity(
+            id = "expense-usd-dop-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa registrada manualmente",
+            createdAt = timestamp
+        )
+        val expense = ExpenseEntity(
+            id = "expense-usd-original",
+            category = "Operativo",
+            description = "Servicio contratado en dólares",
+            amountCents = 610_000L,
+            occurredAt = timestamp,
+            paymentMethod = "Efectivo",
+            note = "US$100 convertidos a DOP",
+            createdAt = timestamp
+        )
+
+        dao.recordExpense(
+            expense,
+            baseCurrencyCode = "DOP",
+            transactionCurrencyCode = "USD",
+            exchangeRate = rate,
+            originalAmountMinorUnits = 10_000L
+        )
+
+        val metadata = dao.transactionCurrency("EXPENSE", expense.id)
+        assertEquals("USD", metadata?.currencyCode)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(10_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals(rate.id, metadata?.exchangeRateId)
+        assertEquals(rate, dao.exchangeRateById(rate.id))
+        assertEquals(610_000L, dao.expenseById(expense.id)?.amountCents)
+        assertEquals(
+            610_000L,
+            dao.periodReport(timestamp.take(10), LocalDate.parse(timestamp.take(10)).plusDays(1).toString()).expensesCents
+        )
+    }
+
+    @Test
     fun voidedCashExpenseLedgerReconcilesWithCashAvailable() = runBlocking {
         val date = monthStart()
         val occurredAt = now()
