@@ -348,7 +348,7 @@ private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper
 @RunWith(AndroidJUnit4::class)
 class RoomV39ToV43CurrencyMigrationInstrumentedTest {
     @Test
-    fun migrationThirtyNineToFortyTwoPreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
+    fun migrationThirtyNineToFortyThreePreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
