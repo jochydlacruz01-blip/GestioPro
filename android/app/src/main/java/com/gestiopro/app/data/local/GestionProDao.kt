@@ -3291,6 +3291,20 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        transactionCurrency("SUPPLIER_PAYMENT", original.id)?.let { originalCurrency ->
+            val baseCode = originalCurrency.baseCurrencyCode ?: originalCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SUPPLIER_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    currencyCode = baseCode,
+                    recordedAt = reversedAt,
+                    originalAmountMinorUnits = original.amountCents,
+                    baseAmountCents = original.amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
@@ -4482,7 +4496,10 @@ LIMIT :limit OFFSET :offset
                 referenceType = "SUPPLIER_PAYMENT",
                 referenceId = supplierPaymentId,
                 currencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode,
-                recordedAt = paidAt
+                recordedAt = paidAt,
+                originalAmountMinorUnits = amountCents,
+                baseAmountCents = amountCents,
+                baseCurrencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
             ))
         }
         if (bankAccountId != null) {
@@ -4669,6 +4686,20 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        transactionCurrency("SALE_PAYMENT", original.id)?.let { originalCurrency ->
+            val baseCode = originalCurrency.baseCurrencyCode ?: originalCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SALE_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    currencyCode = baseCode,
+                    recordedAt = reversedAt,
+                    originalAmountMinorUnits = original.amountCents,
+                    baseAmountCents = original.amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
