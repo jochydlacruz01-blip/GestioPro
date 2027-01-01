@@ -4204,16 +4204,39 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
                         item {
-                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, bankAccountId ->
+                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, transactionCurrencyCode, rateText, bankAccountId ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
+                                    val originalAmount = Money.amountFromDecimal(amount, transactionCurrencyCode)
+                                    val exchangeRate = if (transactionCurrencyCode == BusinessCurrency.code) null else {
+                                        ExchangeRate.fromDecimal(
+                                            transactionCurrencyCode, BusinessCurrency.code, rateText,
+                                            now.take(10), "Tasa indicada al registrar el gasto"
+                                        ).let { rate ->
+                                            ExchangeRateEntity(
+                                                id = UUID.randomUUID().toString(),
+                                                sourceCurrency = rate.sourceCurrency,
+                                                targetCurrency = rate.targetCurrency,
+                                                rate = rate.rate.toPlainString(),
+                                                effectiveAt = rate.effectiveAt,
+                                                source = rate.source,
+                                                createdAt = now
+                                            )
+                                        }
+                                    }
+                                    val baseAmount = if (exchangeRate == null) originalAmount else {
+                                        Money.convert(originalAmount, exchangeRate.toDomain())
+                                    }
                                     database.gestionProDao().recordExpense(
                                         ExpenseEntity(
-                                            operationId, category, description, cents(amount),
+                                            operationId, category, description, baseAmount.minorUnits,
                                             now, method, note, now
                                         ),
                                         bankAccountId,
-                                        baseCurrencyCode = BusinessCurrency.code
+                                        baseCurrencyCode = BusinessCurrency.code,
+                                        transactionCurrencyCode = transactionCurrencyCode,
+                                        exchangeRate = exchangeRate,
+                                        originalAmountMinorUnits = originalAmount.minorUnits
                                     )
                                 }
                                 message = "Gasto registrado."
@@ -8782,7 +8805,7 @@ private const val EXPENSE_CUSTOM_CATEGORIES_KEY = "custom_categories"
 @Composable
 private fun ExpenseEditor(
     bankAccounts: List<BankAccountEntity>,
-    save: suspend (String, String, String, String, String, String, String?) -> Unit
+    save: suspend (String, String, String, String, String, String, String, String, String?) -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember(context) {
@@ -8803,6 +8826,15 @@ private fun ExpenseEditor(
     var newCategory by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
+    var expenseCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var expenseCurrencyExpanded by remember { mutableStateOf(false) }
+    var expenseRateText by rememberSaveable { mutableStateOf("") }
+    val supportedExpenseCurrencies = remember(BusinessCurrency.code) {
+        (Currency.getAvailableCurrencies().asSequence()
+            .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
+            .map { it.currencyCode } + sequenceOf(BusinessCurrency.code))
+            .distinct().sorted().toList()
+    }
     var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
@@ -8848,7 +8880,54 @@ private fun ExpenseEditor(
             }
         }
         Field("Descripción *", description, { description = it })
-        Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { expenseCurrencyExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del gasto: $expenseCurrencyCode", fontWeight = FontWeight.Bold) }
+            DropdownMenu(expanded = expenseCurrencyExpanded, onDismissRequest = { expenseCurrencyExpanded = false }) {
+                supportedExpenseCurrencies.forEach { code ->
+                    DropdownMenuItem(
+                        text = { Text("$code${if (code == BusinessCurrency.code) " · Moneda base" else ""}") },
+                        onClick = {
+                            expenseCurrencyCode = code
+                            expenseRateText = ""
+                            expenseCurrencyExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+        val expenseCurrencySymbol = runCatching {
+            Currency.getInstance(expenseCurrencyCode).getSymbol(Locale("es", "DO"))
+        }.getOrDefault(expenseCurrencyCode)
+        Field("Importe ($expenseCurrencySymbol) *", amount, { amount = it }, KeyboardType.Decimal)
+        if (expenseCurrencyCode != BusinessCurrency.code) {
+            Field(
+                "Tasa · 1 $expenseCurrencyCode = ? ${BusinessCurrency.code}",
+                expenseRateText,
+                { expenseRateText = it },
+                KeyboardType.Decimal
+            )
+            val preview = runCatching {
+                val original = Money.amountFromDecimal(amount, expenseCurrencyCode)
+                val rate = ExchangeRate.fromDecimal(
+                    expenseCurrencyCode, BusinessCurrency.code, expenseRateText,
+                    LocalDate.now().toString(), "Vista previa del gasto"
+                )
+                Money.convert(original, rate)
+            }.getOrNull()
+            if (preview != null) {
+                Text(
+                    "Se contabilizará: ${BusinessCurrency.code} ${Money.amountToDecimal(preview)}",
+                    color = Green,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text("Método de pago: $method", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
@@ -8911,18 +8990,24 @@ private fun ExpenseEditor(
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = description.isNotBlank() && amount.isNotBlank() && !busy &&
+                (expenseCurrencyCode == BusinessCurrency.code || expenseRateText.isNotBlank()) &&
                 (method != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }),
             onClick = {
             busy = true
             error = null
             scope.launch {
                 try {
-                    save(operationId, category, description, amount, method, note,
-                        selectedBankAccountId.takeIf { method == "Transferencia" })
+                    save(
+                        operationId, category, description, amount, method, note,
+                        expenseCurrencyCode, expenseRateText,
+                        selectedBankAccountId.takeIf { method == "Transferencia" }
+                    )
                     operationId = UUID.randomUUID().toString()
                     category = DEFAULT_EXPENSE_CATEGORIES.first()
                     description = ""
                     amount = ""
+                    expenseCurrencyCode = BusinessCurrency.code
+                    expenseRateText = ""
                     method = "Efectivo"
                     selectedBankAccountId = ""
                     note = ""
