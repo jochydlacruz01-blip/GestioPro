@@ -376,6 +376,8 @@ private fun GestionProApp(
     var purchasesTotal by remember { mutableIntStateOf(0) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var voidedExpenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
+    var expenseCurrencyMetadata by remember { mutableStateOf(emptyMap<String, TransactionCurrencyEntity>()) }
+    var expenseExchangeRates by remember { mutableStateOf(emptyMap<String, ExchangeRateEntity>()) }
     var expenseToVoid by remember { mutableStateOf<ExpenseEntity?>(null) }
     var expenseVoidReason by remember { mutableStateOf("") }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
@@ -903,6 +905,15 @@ catch (error: Exception) {
             purchases = loaded.purchases
             expenses = loaded.expenses
             voidedExpenses = withContext(Dispatchers.IO) { dao.voidedExpensesBetween(monthStart, nextMonth) }
+            val expenseIds = (loaded.expenses + voidedExpenses).map { it.id }.distinct()
+            val currencyHistory = if (expenseIds.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+                dao.expenseCurrencyMetadata(expenseIds)
+            }
+            expenseCurrencyMetadata = currencyHistory.associateBy { it.referenceId }
+            val rateIds = currencyHistory.mapNotNull { it.exchangeRateId }.distinct()
+            expenseExchangeRates = if (rateIds.isEmpty()) emptyMap() else withContext(Dispatchers.IO) {
+                dao.exchangeRatesByIds(rateIds).associateBy { it.id }
+            }
             receivables = loaded.receivables
             payables = loaded.payables
             productDemand = loaded.productDemand
@@ -4253,7 +4264,20 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
                             items(expenses, key = { it.id }) { expense ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
+                                val currencyMetadata = expenseCurrencyMetadata[expense.id]
+                                val originalAmountLabel = currencyMetadata?.let { metadata ->
+                                    val amount = BigDecimal.valueOf(metadata.originalAmountMinorUnits, 2)
+                                        .setScale(2, RoundingMode.HALF_UP).toPlainString()
+                                    "${metadata.currencyCode} $amount"
+                                }
+                                val exchangeRateLabel = currencyMetadata?.exchangeRateId
+                                    ?.let(expenseExchangeRates::get)
+                                    ?.let { rate -> "Tasa: 1 ${rate.sourceCurrency} = ${rate.rate} ${rate.targetCurrency}" }
+                                val currencyDetail = if (currencyMetadata != null && currencyMetadata.currencyCode != currencyMetadata.baseCurrencyCode) {
+                                    "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${money(currencyMetadata.baseAmountCents)}" +
+                                        (exchangeRateLabel?.let { "\n$it" } ?: "")
+                                } else ""
+                                PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}${currencyDetail}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
                                 TextButton(
                                     colors = ButtonDefaults.textButtonColors(contentColor = Red),
                                     onClick = { expenseToVoid = expense; expenseVoidReason = "" }
@@ -4271,7 +4295,20 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                         if (voidedExpenseHistoryExpanded) {
                             if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
                             items(voidedExpenses, key = { it.id }) { expense ->
-                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
+                            val currencyMetadata = expenseCurrencyMetadata[expense.id]
+                            val originalAmountLabel = currencyMetadata?.let { metadata ->
+                                val amount = BigDecimal.valueOf(metadata.originalAmountMinorUnits, 2)
+                                    .setScale(2, RoundingMode.HALF_UP).toPlainString()
+                                "${metadata.currencyCode} $amount"
+                            }
+                            val exchangeRateLabel = currencyMetadata?.exchangeRateId
+                                ?.let(expenseExchangeRates::get)
+                                ?.let { rate -> "Tasa: 1 ${rate.sourceCurrency} = ${rate.rate} ${rate.targetCurrency}" }
+                            val currencyDetail = if (currencyMetadata != null && currencyMetadata.currencyCode != currencyMetadata.baseCurrencyCode) {
+                                "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${money(currencyMetadata.baseAmountCents)}" +
+                                    (exchangeRateLabel?.let { "\n$it" } ?: "")
+                            } else ""
+                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}${currencyDetail}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
                         }
                         }
                     }
