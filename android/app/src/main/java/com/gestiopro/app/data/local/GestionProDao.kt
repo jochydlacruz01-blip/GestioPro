@@ -4434,6 +4434,12 @@ LIMIT :limit OFFSET :offset
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
         // Do not infer a currency for historical purchases without explicit metadata.
         val parentCurrency = transactionCurrency("PURCHASE", purchaseId)
+        if (selectedBank != null && parentCurrency != null) {
+            val expectedCurrency = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
+            require(selectedBank.currency == expectedCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero este pago se contabiliza en $expectedCurrency."
+            }
+        }
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4531,6 +4537,12 @@ LIMIT :limit OFFSET :offset
         // Only propagate a currency explicitly recorded on the parent sale.
         // Legacy sales without metadata remain unassigned.
         val parentCurrency = transactionCurrency("SALE", saleId)
+        if (selectedBank != null && parentCurrency != null) {
+            val expectedCurrency = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
+            require(selectedBank.currency == expectedCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero este cobro se contabiliza en $expectedCurrency."
+            }
+        }
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
