@@ -45,7 +45,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(42, cursor.getInt(0))
+                        assertEquals(43, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -63,7 +63,11 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertTrue(cursor.moveToFirst())
                         assertEquals("La migración debe crear los cuatro índices del ledger bancario.", 4, cursor.getInt(0))
                     }
-                    migrated.query("PRAGMA integrity_check").use { cursor ->
+                    migrated.query("SELECT COUNT(*) FROM period_closing_currency_breakdowns").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("La migración no debe inventar desgloses para cierres históricos.", 0, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
                         assertTrue(cursor.moveToFirst())
                         assertEquals("ok", cursor.getString(0))
                     }
@@ -342,7 +346,7 @@ private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper
 }
 
 @RunWith(AndroidJUnit4::class)
-class RoomV39ToV42CurrencyMigrationInstrumentedTest {
+class RoomV39ToV43CurrencyMigrationInstrumentedTest {
     @Test
     fun migrationThirtyNineToFortyTwoPreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -365,7 +369,7 @@ class RoomV39ToV42CurrencyMigrationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                42,
+                43,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )
@@ -385,7 +389,7 @@ class RoomV39ToV42CurrencyMigrationInstrumentedTest {
                     assertEquals(4000L, cursor.getLong(3))
                     assertEquals(8000L, cursor.getLong(4))
                 }
-                migrated.query("SELECT COUNT(*) FROM transaction_currency_metadata").use { cursor ->
+                migrated.query("undefined").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("No se debe inventar moneda para operaciones históricas.", 0, cursor.getInt(0))
                 }
