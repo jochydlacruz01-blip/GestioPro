@@ -499,14 +499,12 @@ class CurrencyPersistenceInstrumentedTest {
             val now = java.time.LocalDateTime.now().toString()
             val usdBank = BankAccountEntity(
                 id = "service-usd-bank", bankName = "Banco USD",
-                accountName = "Cuenta USD", accountNumber = "100200",
-                accountType = "Ahorro", currency = "USD",
+                accountName = "Cuenta USD", currency = "USD",
                 createdAt = now, updatedAt = now
             )
             val dopBank = BankAccountEntity(
                 id = "service-dop-bank", bankName = "Banco DOP",
-                accountName = "Cuenta DOP", accountNumber = "300400",
-                accountType = "Ahorro", currency = "DOP",
+                accountName = "Cuenta DOP", currency = "DOP",
                 createdAt = now, updatedAt = now
             )
             dao.createBankAccount(usdBank)
