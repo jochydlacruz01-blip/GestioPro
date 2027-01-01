@@ -416,6 +416,18 @@ class RestoreRecoveryInstrumentedTest {
                 updatedAt = createdAt
             )
             dao.createBankAccount(bankAccount)
+            dao.recordTransactionCurrency(
+                com.gestiopro.app.data.local.TransactionCurrencyEntity(
+                    referenceType = "SALE_PAYMENT",
+                    referenceId = "backup-currency-reference",
+                    currencyCode = "USD",
+                    recordedAt = createdAt,
+                    originalAmountMinorUnits = 2_500L,
+                    baseAmountCents = 150_000L,
+                    baseCurrencyCode = "DOP",
+                    exchangeRateId = "backup-rate-reference"
+                )
+            )
             dao.recordBankAccountMovement(
                 com.gestiopro.app.data.local.BankAccountMovementEntity(
                     id = "backup-bank-movement",
@@ -480,6 +492,12 @@ class RestoreRecoveryInstrumentedTest {
             )
             assertEquals("backup-bank-account", restoredBankMovement?.bankAccountId)
             assertEquals(12_500L, restoredBankMovement?.amountCents)
+            val restoredCurrency = restoredDao.transactionCurrency("SALE_PAYMENT", "backup-currency-reference")
+            assertEquals("USD", restoredCurrency?.currencyCode)
+            assertEquals(2_500L, restoredCurrency?.originalAmountMinorUnits)
+            assertEquals(150_000L, restoredCurrency?.baseAmountCents)
+            assertEquals("DOP", restoredCurrency?.baseCurrencyCode)
+            assertEquals("backup-rate-reference", restoredCurrency?.exchangeRateId)
             assertEquals("Negocio original", BusinessProfile.load(context).businessName)
             assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
             assertEquals("photo-original", File(photoDirectory, photoName).readText())
