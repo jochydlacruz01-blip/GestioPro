@@ -4681,6 +4681,59 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun voidForeignCurrencyExpenseReversesBaseLedgerAndPreservesCurrencyMetadata() = runBlocking {
+        val timestamp = now()
+        val voidedAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
+        val bankAccountId = createTestBankAccount("foreign-expense-reversal-bank", timestamp)
+        val rate = ExchangeRateEntity(
+            id = "foreign-expense-reversal-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa registrada manualmente",
+            createdAt = timestamp
+        )
+        val expense = ExpenseEntity(
+            id = "foreign-expense-reversal",
+            category = "Operativo",
+            description = "Servicio pagado en dólares",
+            amountCents = 610_000L,
+            occurredAt = timestamp,
+            paymentMethod = "Transferencia",
+            note = "US$100 convertidos a DOP",
+            createdAt = timestamp
+        )
+
+        dao.recordExpense(
+            expense,
+            bankAccountId = bankAccountId,
+            baseCurrencyCode = "DOP",
+            transactionCurrencyCode = "USD",
+            exchangeRate = rate,
+            originalAmountMinorUnits = 10_000L
+        )
+
+        val originalMovement = dao.bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+        assertEquals(-610_000L, originalMovement?.amountCents)
+        assertEquals(bankAccountId, originalMovement?.bankAccountId)
+
+        dao.voidExpense(expense.id, "Anulación de prueba", voidedAt)
+
+        val reversal = dao.bankAccountMovementByReference("EXPENSE_REVERSAL", expense.id, "EXPENSE_REVERSAL")
+        assertEquals(610_000L, reversal?.amountCents)
+        assertEquals(bankAccountId, reversal?.bankAccountId)
+        assertEquals(originalMovement?.id, reversal?.reversalOfMovementId)
+        val metadata = dao.transactionCurrency("EXPENSE", expense.id)
+        assertEquals("USD", metadata?.currencyCode)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(10_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals(rate.id, metadata?.exchangeRateId)
+        assertEquals(voidedAt, dao.expenseById(expense.id)?.voidedAt)
+    }
+
+    @Test
     fun voidedCashExpenseLedgerReconcilesWithCashAvailable() = runBlocking {
         val date = monthStart()
         val occurredAt = now()
