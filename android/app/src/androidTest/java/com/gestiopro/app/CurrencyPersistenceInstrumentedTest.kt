@@ -11,6 +11,11 @@ import com.gestiopro.app.data.local.TransactionCurrencyEntity
 import com.gestiopro.app.data.local.ProductEntity
 import com.gestiopro.app.data.local.PurchaseEntity
 import com.gestiopro.app.data.local.PurchaseLineEntity
+import com.gestiopro.app.data.local.SaleLineEntity
+import com.gestiopro.app.data.local.SaleReturnEntity
+import com.gestiopro.app.data.local.SaleReturnLineEntity
+import com.gestiopro.app.data.local.PurchaseReturnEntity
+import com.gestiopro.app.data.local.PurchaseReturnLineEntity
 import com.gestiopro.app.data.local.SaleEntity
 import com.gestiopro.app.data.local.SaleServiceLineEntity
 import kotlinx.coroutines.runBlocking
@@ -348,6 +353,99 @@ class CurrencyPersistenceInstrumentedTest {
             assertTrue(supplierPayment is com.gestiopro.app.domain.PaymentValidation.Accepted)
             val supplierPaymentId = dao.supplierPaymentByExternalReference("currency-supplier-payment-001")!!.id
             assertEquals("EUR", dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPaymentId)?.currencyCode)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun returnsAndRefundsKeepTheBaseLedgerCurrencyOfTheirSourceDocuments() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = java.time.LocalDateTime.now().toString()
+            val customer = CustomerEntity("return-customer", "Cliente devolución", createdAt = now)
+            dao.insertCustomer(customer)
+
+            val saleProduct = ProductEntity(
+                id = "return-sale-product", sku = "RET-SALE-001", name = "Producto venta",
+                costCents = 100L, priceCents = 500L, stockMilliUnits = 0L, updatedAt = now
+            )
+            dao.insertProduct(saleProduct)
+            val sale = SaleEntity(
+                id = "return-sale", customerId = customer.id, subtotalCents = 500L,
+                discountCents = 0L, totalCents = 500L, paidCents = 500L,
+                balanceCents = 0L, status = "paid", createdAt = now
+            )
+            val saleLine = SaleLineEntity(
+                id = "return-sale-line", saleId = sale.id, productId = saleProduct.id,
+                description = saleProduct.name, quantityMilliUnits = 1000L,
+                unitPriceCents = 500L, lineTotalCents = 500L, unitCostCents = 100L
+            )
+            dao.insertSale(sale)
+            dao.insertSaleLines(listOf(saleLine))
+            dao.recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SALE", referenceId = sale.id, currencyCode = "USD",
+                recordedAt = now, originalAmountMinorUnits = 820L,
+                baseAmountCents = 500L, baseCurrencyCode = "DOP"
+            ))
+            val saleReturn = SaleReturnEntity(
+                id = "return-sale-refund", saleId = sale.id, amountCents = 500L,
+                settlement = "refund", reason = "Devolución de prueba", createdAt = now
+            )
+            dao.createSaleReturn(saleReturn, listOf(SaleReturnLineEntity(
+                id = "return-sale-refund-line", returnId = saleReturn.id,
+                saleLineId = saleLine.id, productId = saleProduct.id,
+                quantityMilliUnits = 1000L, amountCents = 500L, costCents = 100L,
+                condition = "restock"
+            )))
+            val saleReturnCurrency = dao.transactionCurrency("SALE_RETURN", saleReturn.id)!!
+            assertEquals("DOP", saleReturnCurrency.currencyCode)
+            assertEquals(500L, saleReturnCurrency.originalAmountMinorUnits)
+            assertEquals(500L, saleReturnCurrency.baseAmountCents)
+            assertEquals("DOP", saleReturnCurrency.baseCurrencyCode)
+
+            val purchaseProduct = ProductEntity(
+                id = "return-purchase-product", sku = "RET-PUR-001", name = "Producto compra",
+                costCents = 61000L, priceCents = 70000L, stockMilliUnits = 1000L, updatedAt = now
+            )
+            dao.insertProduct(purchaseProduct)
+            val purchase = PurchaseEntity(
+                id = "return-purchase", supplierId = null, subtotalCents = 61000L,
+                discountCents = 0L, totalCents = 61000L, paidCents = 61000L,
+                balanceCents = 0L, status = "paid", createdAt = now
+            )
+            val purchaseLine = PurchaseLineEntity(
+                id = "return-purchase-line", purchaseId = purchase.id,
+                productId = purchaseProduct.id, description = purchaseProduct.name,
+                quantityMilliUnits = 1000L, unitCostCents = 61000L, lineTotalCents = 61000L
+            )
+            dao.insertPurchase(purchase)
+            dao.insertPurchaseLines(listOf(purchaseLine))
+            dao.recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "PURCHASE", referenceId = purchase.id, currencyCode = "USD",
+                recordedAt = now, originalAmountMinorUnits = 1000L,
+                baseAmountCents = 61000L, baseCurrencyCode = "DOP",
+                exchangeRateId = null
+            ))
+            val purchaseReturn = PurchaseReturnEntity(
+                id = "return-purchase-refund", purchaseId = purchase.id, amountCents = 61000L,
+                settlement = "refund", reason = "Devolución al proveedor", createdAt = now
+            )
+            dao.createPurchaseReturn(purchaseReturn, listOf(PurchaseReturnLineEntity(
+                id = "return-purchase-refund-line", returnId = purchaseReturn.id,
+                purchaseLineId = purchaseLine.id, productId = purchaseProduct.id,
+                quantityMilliUnits = 1000L, amountCents = 61000L
+            )))
+            val purchaseReturnCurrency = dao.transactionCurrency("PURCHASE_RETURN", purchaseReturn.id)!!
+            assertEquals("DOP", purchaseReturnCurrency.currencyCode)
+            assertEquals(61000L, purchaseReturnCurrency.originalAmountMinorUnits)
+            assertEquals(61000L, purchaseReturnCurrency.baseAmountCents)
+            assertEquals("DOP", purchaseReturnCurrency.baseCurrencyCode)
         } finally {
             database.close()
         }
