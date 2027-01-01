@@ -4591,6 +4591,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun expenseCurrencyMetadataUsesBaseAndRejectsMismatchedBankAccount() = runBlocking {
+        val timestamp = now()
+        val usdBankId = "expense-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId,
+            bankName = "Banco USD",
+            accountName = "Cuenta extranjera",
+            currency = "USD",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        val cashExpense = ExpenseEntity(
+            id = "expense-base-currency",
+            category = "Operativo",
+            description = "Gasto en moneda base",
+            amountCents = 2_500L,
+            occurredAt = timestamp,
+            paymentMethod = "Efectivo",
+            note = "",
+            createdAt = timestamp
+        )
+        dao.recordExpense(cashExpense, baseCurrencyCode = "DOP")
+        val metadata = dao.transactionCurrency("EXPENSE", cashExpense.id)
+        assertEquals("DOP", metadata?.currencyCode)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(2_500L, metadata?.originalAmountMinorUnits)
+        assertEquals(2_500L, metadata?.baseAmountCents)
+
+        val transferExpense = cashExpense.copy(
+            id = "expense-mismatched-bank",
+            description = "No debe usar cuenta USD",
+            paymentMethod = "Transferencia"
+        )
+        val attempt = runCatching {
+            dao.recordExpense(transferExpense, usdBankId, baseCurrencyCode = "DOP")
+        }
+        assertTrue("No debe contabilizarse un gasto DOP en una cuenta USD.", attempt.isFailure)
+        assertTrue(dao.expenseById(transferExpense.id) == null)
+        assertTrue(dao.transactionCurrency("EXPENSE", transferExpense.id) == null)
+        assertTrue(dao.bankAccountMovementByReference("EXPENSE", transferExpense.id, "EXPENSE") == null)
+    }
+
+    @Test
     fun voidedCashExpenseLedgerReconcilesWithCashAvailable() = runBlocking {
         val date = monthStart()
         val occurredAt = now()
