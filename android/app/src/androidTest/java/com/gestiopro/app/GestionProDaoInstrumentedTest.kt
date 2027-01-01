@@ -168,6 +168,92 @@ class GestionProDaoInstrumentedTest {
         }.isFailure)
     }
 
+    @Test
+    fun bankTransfersRequireMatchingCurrenciesAndPreserveAccountSelection() = runBlocking {
+        val timestamp = now()
+        suspend fun addAccount(id: String, currency: String) {
+            dao.createBankAccount(BankAccountEntity(
+                id = id,
+                bankName = "Banco de prueba",
+                accountName = "Cuenta $id",
+                currency = currency,
+                active = true,
+                createdAt = timestamp,
+                updatedAt = timestamp
+            ))
+        }
+        addAccount("transfer-dop-source", "DOP")
+        addAccount("transfer-dop-destination", "DOP")
+        addAccount("transfer-usd-destination", "USD")
+
+        dao.recordBankAccountTransfer(
+            CashBankTransferEntity(
+                id = "bank-to-bank-same-currency",
+                direction = "BANK_TO_BANK",
+                amountCents = 25_000L,
+                occurredAt = timestamp,
+                note = "Transferencia interna DOP",
+                createdAt = timestamp,
+                sourceBankAccountId = "transfer-dop-source",
+                destinationBankAccountId = "transfer-dop-destination"
+            ),
+            cashCurrency = "DOP"
+        )
+        dao.recordBankAccountTransfer(
+            CashBankTransferEntity(
+                id = "cash-to-bank-same-currency",
+                direction = "CASH_TO_BANK",
+                amountCents = 5_000L,
+                occurredAt = timestamp,
+                note = "Depósito en cuenta DOP",
+                createdAt = timestamp,
+                destinationBankAccountId = "transfer-dop-destination"
+            ),
+            cashCurrency = "DOP"
+        )
+
+        assertTrue("No se permite transferir directamente entre cuentas DOP y USD.", runCatching {
+            dao.recordBankAccountTransfer(
+                CashBankTransferEntity(
+                    id = "bank-to-bank-cross-currency",
+                    direction = "BANK_TO_BANK",
+                    amountCents = 10_000L,
+                    occurredAt = timestamp,
+                    note = "Debe rechazarse sin tasa explícita",
+                    createdAt = timestamp,
+                    sourceBankAccountId = "transfer-dop-source",
+                    destinationBankAccountId = "transfer-usd-destination"
+                ),
+                cashCurrency = "DOP"
+            )
+        }.isFailure)
+        assertTrue("No se deposita caja DOP en una cuenta USD sin conversión explícita.", runCatching {
+            dao.recordBankAccountTransfer(
+                CashBankTransferEntity(
+                    id = "cash-to-usd-bank",
+                    direction = "CASH_TO_BANK",
+                    amountCents = 10_000L,
+                    occurredAt = timestamp,
+                    note = "Debe rechazarse por moneda",
+                    createdAt = timestamp,
+                    destinationBankAccountId = "transfer-usd-destination"
+                ),
+                cashCurrency = "DOP"
+            )
+        }.isFailure)
+
+        val transfers = dao.cashBankTransfersBetween(
+            timestamp.substringBefore('T') + "T00:00:00",
+            LocalDate.parse(timestamp.substringBefore('T')).plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(2, transfers.size)
+        assertTrue(transfers.any { it.id == "bank-to-bank-same-currency" })
+        assertTrue(transfers.any { it.id == "cash-to-bank-same-currency" })
+        assertFalse(transfers.any { it.id == "bank-to-bank-cross-currency" || it.id == "cash-to-usd-bank" })
+        assertEquals("transfer-dop-source", transfers.single { it.id == "bank-to-bank-same-currency" }.sourceBankAccountId)
+        assertEquals("transfer-dop-destination", transfers.single { it.id == "bank-to-bank-same-currency" }.destinationBankAccountId)
+    }
+
     @After
     fun tearDown() {
         database.close()
