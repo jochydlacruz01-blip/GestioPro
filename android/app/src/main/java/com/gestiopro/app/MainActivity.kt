@@ -10158,21 +10158,67 @@ private fun PrimordiaSynBrandMark(size: Dp) {
             ),
         contentAlignment = Alignment.Center
     ) {
+        Canvas(Modifier.fillMaxSize().padding(size * 0.12f)) {
+            val w = this.size.width
+            val h = this.size.height
+            val shield = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .22f, h * .08f)
+                lineTo(w * .78f, h * .08f)
+                lineTo(w * .92f, h * .23f)
+                lineTo(w * .84f, h * .72f)
+                lineTo(w * .50f, h * .94f)
+                lineTo(w * .16f, h * .72f)
+                lineTo(w * .08f, h * .23f)
+                close()
+            }
+            drawPath(shield, Color(0xFF31DCCB).copy(alpha = .10f))
+            drawPath(
+                shield,
+                Color(0xFF62E8E2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.025f).dp.toPx()
+                )
+            )
+            val inner = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .29f, h * .17f)
+                lineTo(w * .71f, h * .17f)
+                lineTo(w * .82f, h * .27f)
+                lineTo(w * .75f, h * .66f)
+                lineTo(w * .50f, h * .82f)
+                lineTo(w * .25f, h * .66f)
+                lineTo(w * .18f, h * .27f)
+                close()
+            }
+            drawPath(
+                inner,
+                Color.White.copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.009f).dp.toPx()
+                )
+            )
+            drawLine(
+                Color(0xFFFFC85C),
+                androidx.compose.ui.geometry.Offset(w * .34f, h * .78f),
+                androidx.compose.ui.geometry.Offset(w * .66f, h * .78f),
+                strokeWidth = (size.value * 0.018f).dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 "P",
-                color = Color(0xFF37E1D1),
-                fontSize = (size.value * 0.48f).sp,
+                color = Color(0xFF62E8E2),
+                fontSize = (size.value * 0.43f).sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-2).sp
             )
             Text(
                 "S",
-                color = Color(0xFFF5C45D),
-                fontSize = (size.value * 0.48f).sp,
+                color = Color(0xFFFFC85C),
+                fontSize = (size.value * 0.43f).sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-2).sp
             )
