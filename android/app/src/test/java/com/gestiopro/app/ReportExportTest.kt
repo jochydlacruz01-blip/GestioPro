@@ -191,9 +191,9 @@ class ReportExportTest {
         )
 
         assertTrue(csv.contains("Operaciones por moneda original,Período,Importe original,Moneda"))
-        assertTrue(csv.contains("\"SALE\",\"2026-12\","123.45","USD""))
-        assertTrue(csv.contains("\"SALE_PAYMENT\",\"2026-12\","50.00","USD""))
-        assertTrue(csv.contains("\"SALE\",\"2026-12\","99.99","DOP""))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",\"123.45\",\"USD\""))
+        assertTrue(csv.contains("\"SALE_PAYMENT\",\"2026-12\",\"50.00\",\"USD\""))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",\"99.99\",\"DOP\""))
         assertFalse(csv.contains("223.44"))
     }
 
