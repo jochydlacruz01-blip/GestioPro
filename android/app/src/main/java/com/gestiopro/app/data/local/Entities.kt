@@ -406,6 +406,32 @@ data class PeriodClosingEntity(
 )
 
 
+/** Immutable per-currency snapshot captured atomically when a monthly period is closed. */
+@Entity(
+    tableName = "period_closing_currency_breakdowns",
+    primaryKeys = ["closingId", "currencyCode", "referenceType"],
+    foreignKeys = [ForeignKey(
+        entity = PeriodClosingEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["closingId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("currencyCode"), Index("referenceType")]
+)
+data class PeriodClosingCurrencyBreakdownEntity(
+    val closingId: String,
+    val currencyCode: String,
+    val referenceType: String,
+    val recordCount: Int,
+    val knownAmountCount: Int,
+    /** Null unless every record in this group has a known original amount. */
+    val originalAmountMinorUnits: Long?,
+    /** Null unless every record has a known base amount and one common base currency. */
+    val baseAmountCents: Long?,
+    val baseCurrencyCode: String?
+)
+
+
 @Entity(tableName = "cash_opening_balances", indices = [Index(value = ["businessDate", "createdAt"])])
 data class CashOpeningBalanceEntity(
     @PrimaryKey val id: String,
