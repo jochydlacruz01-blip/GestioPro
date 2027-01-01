@@ -38,7 +38,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    42,
+                    43,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
@@ -243,7 +243,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v42.", 42, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v43.", 43, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
@@ -376,7 +376,7 @@ class RoomV39ToV43CurrencyMigrationInstrumentedTest {
             try {
                 migrated.query("PRAGMA user_version").use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(42, cursor.getInt(0))
+                    assertEquals(43, cursor.getInt(0))
                 }
                 migrated.query("""
                     SELECT subtotalCents, discountCents, totalCents, paidCents, balanceCents
