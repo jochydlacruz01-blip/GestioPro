@@ -1448,7 +1448,14 @@ abstract class GestionProDao {
     }
 
     @Transaction
-    open suspend fun recordExpense(expense: ExpenseEntity, bankAccountId: String? = null) {
+    open suspend fun recordExpense(
+        expense: ExpenseEntity,
+        bankAccountId: String? = null,
+        baseCurrencyCode: String = "DOP"
+    ) {
+        require(Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
+            "La moneda base debe ser un código ISO 4217 válido compatible con el almacenamiento actual."
+        }
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
@@ -1476,6 +1483,14 @@ abstract class GestionProDao {
             ) {
                 "El gasto ya existe vinculado a otra cuenta bancaria o sin la vinculación solicitada."
             }
+            // Do not backfill currency metadata for pre-migration expenses.
+            transactionCurrency("EXPENSE", expense.id)?.let { metadata ->
+                require(
+                    metadata.currencyCode == baseCurrencyCode &&
+                        metadata.baseCurrencyCode == baseCurrencyCode &&
+                        metadata.baseAmountCents == normalized.amountCents
+                ) { "La referencia del gasto ya existe con otra moneda contable." }
+            }
             return
         }
         requireOpenPeriod(expense.occurredAt)
@@ -1492,8 +1507,22 @@ abstract class GestionProDao {
             val account = bankAccountById(bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
             require(account.active) { "No se pueden registrar gastos en una cuenta bancaria inactiva." }
+            require(account.currency == baseCurrencyCode) {
+                "La moneda de la cuenta bancaria (${account.currency}) no coincide con la moneda base del gasto ($baseCurrencyCode)."
+            }
         }
         insertExpense(normalized)
+        recordTransactionCurrency(
+            TransactionCurrencyEntity(
+                referenceType = "EXPENSE",
+                referenceId = normalized.id,
+                currencyCode = baseCurrencyCode,
+                recordedAt = normalized.createdAt,
+                originalAmountMinorUnits = normalized.amountCents,
+                baseAmountCents = normalized.amountCents,
+                baseCurrencyCode = baseCurrencyCode
+            )
+        )
         if (bankAccountId != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
