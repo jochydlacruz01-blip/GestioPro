@@ -5764,6 +5764,16 @@ LIMIT :limit OFFSET :offset
 
     @Query("""
         SELECT * FROM transaction_currency_metadata
+        WHERE recordedAt >= :startInclusive AND recordedAt < :endExclusive
+        ORDER BY currencyCode ASC, referenceType ASC, recordedAt ASC, referenceId ASC
+    """)
+    abstract suspend fun transactionCurrencyMetadataBetween(
+        startInclusive: String,
+        endExclusive: String
+    ): List<TransactionCurrencyEntity>
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
         WHERE currencyCode = :currencyCode
         ORDER BY recordedAt ASC, referenceType ASC, referenceId ASC
     """)
