@@ -1451,7 +1451,7 @@ abstract class GestionProDao {
     open suspend fun recordExpense(
         expense: ExpenseEntity,
         bankAccountId: String? = null,
-        baseCurrencyCode: String = "DOP"
+        baseCurrencyCode: String
     ) {
         require(Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
             "La moneda base debe ser un código ISO 4217 válido compatible con el almacenamiento actual."
