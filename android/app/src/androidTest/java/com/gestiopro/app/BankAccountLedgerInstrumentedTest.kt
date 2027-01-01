@@ -284,10 +284,10 @@ class BankAccountLedgerInstrumentedTest {
                 createdAt = now
             )
             assertTrue("Un gasto por transferencia no puede registrarse sin cuenta bancaria.", runCatching {
-                dao.recordExpense(expense, null)
+                dao.recordExpense(expense, null, baseCurrencyCode = "DOP")
             }.isFailure)
             dao.createBankAccount(account)
-            dao.recordExpense(expense, account.id)
+            dao.recordExpense(expense, account.id, baseCurrencyCode = "DOP")
             val afterExpense = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
                 .single { it.accountId == account.id }
             assertEquals(-42000L, afterExpense.availableCents)
