@@ -5,6 +5,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.ExchangeRateEntity
+import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.CustomerEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import com.gestiopro.app.data.local.TransactionCurrencyEntity
@@ -446,6 +447,28 @@ class CurrencyPersistenceInstrumentedTest {
             assertEquals(61000L, purchaseReturnCurrency.originalAmountMinorUnits)
             assertEquals(61000L, purchaseReturnCurrency.baseAmountCents)
             assertEquals("DOP", purchaseReturnCurrency.baseCurrencyCode)
+
+            // The refund is accounted in DOP; a USD bank account must not receive DOP cents.
+            val usdBank = com.gestiopro.app.data.local.BankAccountEntity(
+                id = "return-usd-bank", bankName = "Banco de prueba",
+                accountName = "Cuenta USD", currency = "USD",
+                createdAt = now, updatedAt = now
+            )
+            dao.createBankAccount(usdBank)
+            assertTrue(
+                "No debe completarse un reembolso en una cuenta con moneda distinta al libro base.",
+                runCatching {
+                    dao.completeSaleRefund(saleReturn.id, now, "Transferencia", usdBank.id)
+                }.isFailure
+            )
+            assertEquals("pending", dao.saleReturnById(saleReturn.id)?.refundStatus)
+            assertTrue(
+                "No debe completarse una devolución de proveedor en una cuenta de moneda distinta.",
+                runCatching {
+                    dao.completePurchaseRefund(purchaseReturn.id, now, "Transferencia", usdBank.id)
+                }.isFailure
+            )
+            assertEquals("pending", dao.purchaseReturnById(purchaseReturn.id)?.refundStatus)
         } finally {
             database.close()
         }
