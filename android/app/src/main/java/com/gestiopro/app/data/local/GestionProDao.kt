@@ -5652,6 +5652,17 @@ LIMIT :limit OFFSET :offset
 
     @Query("""
         SELECT * FROM transaction_currency_metadata
+        WHERE referenceType = 'EXPENSE' AND referenceId IN (:referenceIds)
+    """)
+    abstract suspend fun expenseCurrencyMetadata(
+        referenceIds: List<String>
+    ): List<TransactionCurrencyEntity>
+
+    @Query("SELECT * FROM exchange_rates WHERE id IN (:rateIds)")
+    abstract suspend fun exchangeRatesByIds(rateIds: List<String>): List<ExchangeRateEntity>
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
         WHERE currencyCode = :currencyCode
         ORDER BY recordedAt ASC, referenceType ASC, referenceId ASC
     """)
