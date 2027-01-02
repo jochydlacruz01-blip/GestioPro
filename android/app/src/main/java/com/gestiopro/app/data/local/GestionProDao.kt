@@ -3335,16 +3335,16 @@ LIMIT :limit OFFSET :offset
             paymentMethod = original.paymentMethod
         ))
         transactionCurrency("SUPPLIER_PAYMENT", original.id)?.let { originalCurrency ->
-            val baseCode = originalCurrency.baseCurrencyCode ?: originalCurrency.currencyCode
             recordTransactionCurrency(
                 TransactionCurrencyEntity(
                     referenceType = "SUPPLIER_PAYMENT_REVERSAL",
                     referenceId = original.id,
-                    currencyCode = baseCode,
+                    currencyCode = originalCurrency.currencyCode,
                     recordedAt = reversedAt,
-                    originalAmountMinorUnits = original.amountCents,
-                    baseAmountCents = original.amountCents,
-                    baseCurrencyCode = baseCode
+                    originalAmountMinorUnits = originalCurrency.originalAmountMinorUnits,
+                    baseAmountCents = originalCurrency.baseAmountCents,
+                    baseCurrencyCode = originalCurrency.baseCurrencyCode,
+                    exchangeRateId = originalCurrency.exchangeRateId
                 )
             )
         }
