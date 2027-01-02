@@ -4640,11 +4640,15 @@ LIMIT :limit OFFSET :offset
             )
         )
         if (parentCurrency != null) {
+            val paymentCurrency = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
             recordTransactionCurrency(TransactionCurrencyEntity(
                 referenceType = "SALE_PAYMENT",
                 referenceId = salePaymentId,
-                currencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode,
-                recordedAt = paidAt
+                currencyCode = paymentCurrency,
+                recordedAt = paidAt,
+                originalAmountMinorUnits = amountCents,
+                baseAmountCents = amountCents,
+                baseCurrencyCode = paymentCurrency
             ))
         }
         if (bankAccountId != null) {
