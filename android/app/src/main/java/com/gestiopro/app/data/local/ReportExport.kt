@@ -91,8 +91,81 @@ private fun StringBuilder.appendCsvLine(value: String) {
     append("\r\n")
 }
 
+/**
+ * Returns the currency breakdown for a report. A non-null closing snapshot is authoritative,
+ * including an empty snapshot from a legacy close; it must never be rebuilt from live metadata.
+ */
+data class CurrencyBreakdownLine(
+    val currencyCode: String,
+    val operationType: String,
+    val originalAmount: String,
+    val baseAmount: String,
+    val baseCurrencyCode: String,
+    val recordCount: Int,
+    val knownAmountCount: Int
+)
+
+fun periodCurrencyBreakdownLines(
+    currencyMetadata: List<TransactionCurrencyEntity>,
+    closingCurrencySnapshot: List<PeriodClosingCurrencyBreakdownEntity>? = null
+): List<CurrencyBreakdownLine> {
+    if (closingCurrencySnapshot != null) {
+        return closingCurrencySnapshot
+            .sortedWith(compareBy<PeriodClosingCurrencyBreakdownEntity> { it.currencyCode }.thenBy { it.referenceType })
+            .map { row ->
+                val digits = java.util.Currency.getInstance(row.currencyCode).defaultFractionDigits.coerceAtLeast(0)
+                CurrencyBreakdownLine(
+                    currencyCode = row.currencyCode,
+                    operationType = row.referenceType,
+                    originalAmount = row.originalAmountMinorUnits?.takeIf { row.knownAmountCount == row.recordCount }
+                        ?.let { BigDecimal.valueOf(it, digits).toPlainString() } ?: "NO DISPONIBLE",
+                    baseAmount = row.baseAmountCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }
+                        ?: "NO DISPONIBLE",
+                    baseCurrencyCode = row.baseCurrencyCode.orEmpty(),
+                    recordCount = row.recordCount,
+                    knownAmountCount = row.knownAmountCount
+                )
+            }
+    }
+    return currencyMetadata
+        .groupBy { it.currencyCode to it.referenceType }
+        .toSortedMap(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
+        .map { (key, rows) ->
+            val digits = java.util.Currency.getInstance(key.first).defaultFractionDigits.coerceAtLeast(0)
+            val knownOriginal = rows.mapNotNull { it.originalAmountMinorUnits }
+            val baseCurrencies = rows.mapNotNull { it.baseCurrencyCode }.distinct()
+            val knownBase = rows.mapNotNull { it.baseAmountCents }
+            CurrencyBreakdownLine(
+                currencyCode = key.first,
+                operationType = key.second,
+                originalAmount = if (knownOriginal.size == rows.size) {
+                    BigDecimal.valueOf(knownOriginal.fold(0L) { total, value -> Math.addExact(total, value) }, digits).toPlainString()
+                } else "NO DISPONIBLE",
+                baseAmount = if (knownBase.size == rows.size && baseCurrencies.size == 1) {
+                    BigDecimal.valueOf(knownBase.fold(0L) { total, value -> Math.addExact(total, value) }, 2).toPlainString()
+                } else "NO DISPONIBLE",
+                baseCurrencyCode = baseCurrencies.singleOrNull().orEmpty(),
+                recordCount = rows.size,
+                knownAmountCount = knownOriginal.size
+            )
+        }
+}
+
+/** Returns the month only when the selected report range is exactly one full calendar month. */
+fun closedMonthForReportRange(startInclusive: String, endInclusive: String): String? {
+    val start = LocalDate.parse(startInclusive)
+    val end = LocalDate.parse(endInclusive)
+    if (end.isBefore(start)) return null
+    return start.takeIf {
+        it.dayOfMonth == 1 &&
+            end.year == it.year &&
+            end.month == it.month &&
+            end.dayOfMonth == it.lengthOfMonth()
+    }?.toString()?.take(7)
+}
+
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
-fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, currencyCode: String = "DOP", currencyMetadata: List<TransactionCurrencyEntity> = emptyList()): String {
+fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, currencyCode: String = "DOP", currencyMetadata: List<TransactionCurrencyEntity> = emptyList(), closingCurrencySnapshot: List<PeriodClosingCurrencyBreakdownEntity>? = null): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     val cashNet = calculateNetCashFlowCents(
         report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
@@ -118,22 +191,22 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, 
         appendCsvLine("Saldo por cobrar al cierre del período," + csvTextCell(month) + "," + amount(report.receivablesCents))
         appendCsvLine("Saldo por pagar al cierre del período," + csvTextCell(month) + "," + amount(report.payablesCents))
         appendCsvLine("Nota," + csvCell("Resultado después de gastos no incluye impuestos ni costos no registrados; utilidad no disponible si faltan costos históricos") + ",")
-        if (currencyMetadata.isNotEmpty()) {
+        val currencyLines = periodCurrencyBreakdownLines(currencyMetadata, closingCurrencySnapshot)
+        if (currencyLines.isNotEmpty()) {
             appendCsvLine("")
-            appendCsvLine("Operaciones por moneda original,Período,Importe original,Moneda")
-            currencyMetadata.groupBy { it.currencyCode to it.referenceType }
-                .toSortedMap(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
-                .forEach { (key, rows) ->
-                    val (originalCurrency, operationType) = key
-                    val fractionDigits = java.util.Currency.getInstance(originalCurrency).defaultFractionDigits.coerceAtLeast(0)
-                    val knownAmounts = rows.mapNotNull { it.originalAmountMinorUnits }
-                    val amount = if (knownAmounts.isEmpty()) {
-                        "NO DISPONIBLE"
-                    } else {
-                        BigDecimal.valueOf(knownAmounts.fold(0L) { total, value -> Math.addExact(total, value) }, fractionDigits).toPlainString()
-                    }
-                    appendCsvLine(csvTextCell(operationType) + "," + csvTextCell(month) + "," + csvCell(amount) + "," + csvCell(originalCurrency))
-                }
+            appendCsvLine("Operaciones por moneda original,Período,Importe original,Moneda,Equivalente base,Moneda base,Registros,Importes conocidos")
+            currencyLines.forEach { row ->
+                appendCsvLine(listOf(
+                    csvTextCell(row.operationType),
+                    csvTextCell(month),
+                    csvCell(row.originalAmount),
+                    csvCell(row.currencyCode),
+                    csvCell(row.baseAmount),
+                    csvCell(row.baseCurrencyCode),
+                    csvCell(row.recordCount.toString()),
+                    csvCell(row.knownAmountCount.toString())
+                ).joinToString(","))
+            }
         }
     }
 }
