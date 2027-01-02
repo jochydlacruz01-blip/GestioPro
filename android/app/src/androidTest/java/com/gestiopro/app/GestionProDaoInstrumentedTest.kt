@@ -46,6 +46,19 @@ class GestionProDaoInstrumentedTest {
         return id
     }
 
+    private suspend fun recordDopPurchaseCurrency(purchaseId: String, amountCents: Long, timestamp: String = now()) {
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "PURCHASE",
+            referenceId = purchaseId,
+            currencyCode = "DOP",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = amountCents,
+            baseAmountCents = amountCents,
+            baseCurrencyCode = "DOP",
+            exchangeRateId = null
+        ))
+    }
+
     private fun isolatedTestContext(): Context =
         IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
             .also(isolatedContexts::add)
@@ -1177,6 +1190,7 @@ class GestionProDaoInstrumentedTest {
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
             status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency(purchaseId, 10_000L, timestamp)
 
         assertTrue(dao.registerSupplierPayment(
             purchaseId, 3_000L, timestamp, "Pago de prueba",
@@ -1212,6 +1226,7 @@ class GestionProDaoInstrumentedTest {
             paidCents = 0L, balanceCents = 10_000L, status = "open",
             createdAt = timestamp, dueAt = today.minusDays(2).toString()
         ))
+        recordDopPurchaseCurrency("supplier-reversal-purchase", 10_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             "supplier-reversal-purchase", 3_000L, timestamp, "Pago original",
             externalReference = "supplier-reversal-original", paymentMethod = "Transferencia", bankAccountId = bankAccountId
@@ -1282,6 +1297,7 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
             paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("statement-purchase", 8_000L, timestamp)
         assertTrue(dao.registerPayment(
             "statement-sale", 3_000L, timestamp, "Abono cliente", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -1634,6 +1650,7 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
             paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("bank-purchase", 20_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
@@ -1709,6 +1726,7 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 30_000L, discountCents = 0L, totalCents = 30_000L,
             paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("combined-purchase", 30_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             "combined-purchase", 5_000L, timestamp, "Abono efectivo", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -2669,6 +2687,7 @@ class GestionProDaoInstrumentedTest {
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("purchase-methods", 10_000L, timestamp)
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
@@ -2745,6 +2764,7 @@ class GestionProDaoInstrumentedTest {
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("closing-cash-purchase", 10_000L, timestamp)
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
@@ -2765,7 +2785,7 @@ class GestionProDaoInstrumentedTest {
         val closing = dao.closePeriod(month, closedAt)
 
         val currencySnapshot = dao.periodClosingCurrencyBreakdown(closing.id)
-        assertEquals(3, currencySnapshot.size)
+        assertEquals(4, currencySnapshot.size)
         val baseCurrencyExpenses = currencySnapshot.single { it.currencyCode == "DOP" && it.referenceType == "EXPENSE" }
         assertEquals(2, baseCurrencyExpenses.recordCount)
         assertEquals(2, baseCurrencyExpenses.knownAmountCount)
@@ -3550,6 +3570,7 @@ class GestionProDaoInstrumentedTest {
                 unitCostCents = 5_000L, lineTotalCents = 10_000L
             ))
         )
+        recordDopPurchaseCurrency(purchaseId, 10_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             purchaseId, 10_000L, timestamp, "Pago completo",
             paymentMethod = "Transferencia", bankAccountId = bankAccountId
