@@ -4979,6 +4979,18 @@ class GestionProDaoInstrumentedTest {
         assertEquals(305_000L, dao.findPurchase(purchaseId)?.paidCents)
         assertEquals(305_000L, dao.findPurchase(purchaseId)?.balanceCents)
         assertEquals(-305_000L, dao.bankAccountMovementsBefore(dopBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+        val purchaseMetadata = dao.transactionCurrency("PURCHASE", purchaseId)
+        assertEquals("USD", purchaseMetadata?.currencyCode)
+        assertEquals(10_000L, purchaseMetadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, purchaseMetadata?.baseAmountCents)
+        assertEquals("DOP", purchaseMetadata?.baseCurrencyCode)
+        assertEquals(purchaseRate.id, purchaseMetadata?.exchangeRateId)
+        val initialPayment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        val initialPaymentMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT", initialPayment.id)
+        assertEquals("DOP", initialPaymentMetadata?.currencyCode)
+        assertEquals(305_000L, initialPaymentMetadata?.originalAmountMinorUnits)
+        assertEquals(305_000L, initialPaymentMetadata?.baseAmountCents)
+        assertEquals("DOP", initialPaymentMetadata?.baseCurrencyCode)
 
         val supplierPaymentRate = ExchangeRateEntity(
             id = "end-to-end-supplier-payment-usd-dop-rate", sourceCurrency = "USD",
@@ -4996,6 +5008,15 @@ class GestionProDaoInstrumentedTest {
         assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
         assertEquals(0L, dao.findPurchase(purchaseId)?.balanceCents)
         assertEquals(-5_000L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+        val supplierPayment = dao.supplierPaymentsForPurchase(purchaseId).single {
+            it.externalReference == "end-to-end-supplier-payment"
+        }
+        val supplierPaymentMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPayment.id)
+        assertEquals("USD", supplierPaymentMetadata?.currencyCode)
+        assertEquals(5_000L, supplierPaymentMetadata?.originalAmountMinorUnits)
+        assertEquals(305_000L, supplierPaymentMetadata?.baseAmountCents)
+        assertEquals("DOP", supplierPaymentMetadata?.baseCurrencyCode)
+        assertEquals(supplierPaymentRate.id, supplierPaymentMetadata?.exchangeRateId)
 
         val saleId = "end-to-end-dop-sale"
         val saleTotal = 1_000_000L
@@ -5034,6 +5055,17 @@ class GestionProDaoInstrumentedTest {
         assertEquals(saleTotal, period.salesCents)
         assertEquals(610_000L, period.purchasesCents)
         assertEquals(610_000L, period.supplierPaymentsCents)
+
+        assertTrue(dao.reverseSupplierPayment(supplierPayment.id, timestamp, "Reversión del escenario integral"))
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.balanceCents)
+        assertEquals(0L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+        val reversalMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT_REVERSAL", supplierPayment.id)
+        assertEquals("USD", reversalMetadata?.currencyCode)
+        assertEquals(5_000L, reversalMetadata?.originalAmountMinorUnits)
+        assertEquals(305_000L, reversalMetadata?.baseAmountCents)
+        assertEquals("DOP", reversalMetadata?.baseCurrencyCode)
+        assertEquals(supplierPaymentRate.id, reversalMetadata?.exchangeRateId)
     }
 
     @Test
