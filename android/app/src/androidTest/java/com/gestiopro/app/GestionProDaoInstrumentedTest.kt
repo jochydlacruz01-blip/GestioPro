@@ -5069,6 +5069,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun historicalPurchaseWithoutCurrencyMetadataCannotDebitAnUnverifiedBankAccount() = runBlocking {
+        val timestamp = now()
+        val purchaseId = "historical-purchase-without-currency-metadata"
+        val usdBankId = "historical-purchase-unverified-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId,
+            bankName = "Banco USD",
+            accountName = "Cuenta sin moneda demostrable",
+            currency = "USD",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId,
+            supplierId = null,
+            subtotalCents = 100_000L,
+            discountCents = 0L,
+            totalCents = 100_000L,
+            paidCents = 0L,
+            balanceCents = 100_000L,
+            status = "open",
+            createdAt = timestamp
+        ))
+
+        val attempt = runCatching {
+            dao.registerSupplierPayment(
+                purchaseId = purchaseId,
+                amountCents = 25_000L,
+                paidAt = timestamp,
+                note = "Pago histórico sin moneda demostrable",
+                externalReference = "historical-purchase-unverified-bank-payment",
+                paymentMethod = "Transferencia",
+                bankAccountId = usdBankId
+            )
+        }
+
+        assertTrue("No se debe debitar una cuenta bancaria si la compra histórica no conserva metadata monetaria.", attempt.isFailure)
+        assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
+        assertTrue(dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").isEmpty())
+        assertEquals(0L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(100_000L, dao.findPurchase(purchaseId)?.balanceCents)
+    }
+
+    @Test
     fun subsequentSalePaymentPersistsCompleteBaseCurrencyMetadata() = runBlocking {
         val timestamp = now()
         val saleId = "sale-payment-complete-currency-metadata"
