@@ -51,7 +51,11 @@ class ReportPdfExportInstrumentedTest {
                     ),
                     profit = PeriodProfit(grossProfitCents = 30_000L, profitReliable = true),
                     currencyCode = "DOP",
-                    money = { cents -> "RD$ " + "%.2f".format(cents / 100.0) },
+                    money = { cents ->
+                        "RD$ " + java.math.BigDecimal.valueOf(cents, 2)
+                            .setScale(2, java.math.RoundingMode.UNNECESSARY)
+                            .toPlainString()
+                    },
                     currencyMetadata = listOf(
                         TransactionCurrencyEntity("SALE", "sale-usd", "USD", "2026-12-03T10:00:00", 12_345L),
                         TransactionCurrencyEntity("SALE_PAYMENT", "payment-usd", "USD", "2026-12-04T10:00:00", 5_000L)
