@@ -4753,7 +4753,7 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun saleAndSupplierPaymentsRejectBankAccountWithCurrencyDifferentFromRecordedBase() = runBlocking {
+    fun supplierPaymentCanSettleBaseCurrencyDebtFromForeignCurrencyBankAccount() = runBlocking {
         val timestamp = now()
         val usdBankId = "payment-currency-mismatch-usd-bank"
         dao.createBankAccount(BankAccountEntity(
@@ -4800,23 +4800,44 @@ class GestionProDaoInstrumentedTest {
                 paymentMethod = "Transferencia", bankAccountId = usdBankId
             )
         }.isFailure)
-        assertTrue(runCatching {
-            dao.registerSupplierPayment(
-                purchaseId, 10_000L, timestamp, "Pago en cuenta incompatible",
-                paymentMethod = "Transferencia", bankAccountId = usdBankId
-            )
-        }.isFailure)
+        val paymentRate = ExchangeRateEntity(
+            id = "supplier-payment-usd-dop-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61.00",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa de prueba",
+            createdAt = timestamp
+        )
+        val supplierResult = dao.registerSupplierPayment(
+            purchaseId, 610_000L, timestamp, "Pago desde cuenta USD",
+            paymentMethod = "Transferencia", bankAccountId = usdBankId,
+            paymentCurrencyCode = "USD", bankMovementAmountMinorUnits = 10_000L,
+            exchangeRate = paymentRate
+        )
 
         assertTrue(dao.paymentsForSale(saleId).isEmpty())
-        assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
-        assertEquals(0L, dao.findSale(saleId)?.paidCents)
-        assertEquals(0L, dao.findPurchase(purchaseId)?.paidCents)
+        assertTrue(supplierResult is PaymentValidation.Accepted)
+        assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
+        val supplierPayment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        val supplierMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPayment.id)
+        assertEquals("USD", supplierMetadata?.currencyCode)
+        assertEquals(10_000L, supplierMetadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, supplierMetadata?.baseAmountCents)
+        assertEquals("DOP", supplierMetadata?.baseCurrencyCode)
+        assertEquals(paymentRate.id, supplierMetadata?.exchangeRateId)
+        val supplierMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT", supplierPayment.id, "SUPPLIER_PAYMENT"
+        )
+        assertEquals(usdBankId, supplierMovement?.bankAccountId)
+        assertEquals(-10_000L, supplierMovement?.amountCents)
         assertEquals(
             null,
             dao.bankAccountMovementByReference("SALE_PAYMENT", "payment-currency-mismatch-sale", "SALE_PAYMENT")
         )
-        assertTrue(
-            dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").isEmpty()
+        assertEquals(
+            -10_000L,
+            dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents }
         )
     }
 
