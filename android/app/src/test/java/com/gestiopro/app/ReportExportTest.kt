@@ -2,6 +2,8 @@ package com.gestiopro.app
 
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.PeriodProfit
+import com.gestiopro.app.data.local.TransactionCurrencyEntity
+import com.gestiopro.app.data.local.PeriodClosingCurrencyBreakdownEntity
 import com.gestiopro.app.data.local.ReportTransactionRow
 import com.gestiopro.app.data.local.InventoryMovementReportRow
 import com.gestiopro.app.data.local.ReceivableAgingRow
@@ -16,6 +18,8 @@ import com.gestiopro.app.data.local.periodCashBreakdown
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.wrapPdfReportText
 import com.gestiopro.app.data.local.exclusiveReportDateRange
+import com.gestiopro.app.data.local.closedMonthForReportRange
+import com.gestiopro.app.data.local.periodCurrencyBreakdownLines
 import com.gestiopro.app.data.local.saleInvoiceMessage
 import java.math.BigDecimal
 import org.junit.Assert.assertTrue
@@ -172,6 +176,109 @@ class ReportExportTest {
         val detailCsv = reportTransactionsCsv(emptyList())
         assertTrue(detailCsv.contains("Fecha,Tipo,Referencia"))
         assertTrue(detailCsv.endsWith("\r\n"))
+    }
+
+
+    @Test
+    fun monthlyCsvSeparatesOriginalCurrenciesAndOperationTypes() {
+        val metadata = listOf(
+            TransactionCurrencyEntity("SALE", "sale-usd", "USD", "2026-12-03T10:00:00", 12_345L),
+            TransactionCurrencyEntity("SALE_PAYMENT", "payment-usd", "USD", "2026-12-04T10:00:00", 5_000L),
+            TransactionCurrencyEntity("SALE", "sale-dop", "DOP", "2026-12-05T10:00:00", 9_999L)
+        )
+        val csv = monthlyReportCsv(
+            "2026-12",
+            PeriodReport(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+            PeriodProfit(0L, true),
+            currencyMetadata = metadata
+        )
+
+        assertTrue(csv.contains("Operaciones por moneda original,Período,Importe original,Moneda"))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",\"123.45\",\"USD\""))
+        assertTrue(csv.contains("\"SALE_PAYMENT\",\"2026-12\",\"50.00\",\"USD\""))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",\"99.99\",\"DOP\""))
+        assertFalse(csv.contains("223.44"))
+    }
+
+    @Test
+    fun closedPeriodExportsPreferImmutableSnapshotAndNeverRebuildLegacySnapshot() {
+        val liveMetadata = listOf(
+            TransactionCurrencyEntity("SALE", "live-sale", "USD", "2026-12-03T10:00:00", 99_999L)
+        )
+        val closedSnapshot = listOf(
+            PeriodClosingCurrencyBreakdownEntity(
+                closingId = "closing-2026-12",
+                currencyCode = "USD",
+                referenceType = "SALE",
+                recordCount = 2,
+                knownAmountCount = 1,
+                originalAmountMinorUnits = null,
+                baseAmountCents = null,
+                baseCurrencyCode = "DOP"
+            ),
+            PeriodClosingCurrencyBreakdownEntity(
+                closingId = "closing-2026-12",
+                currencyCode = "USD",
+                referenceType = "PURCHASE",
+                recordCount = 1,
+                knownAmountCount = 1,
+                originalAmountMinorUnits = 12_345L,
+                baseAmountCents = 7_500L,
+                baseCurrencyCode = "DOP"
+            )
+        )
+
+        val rows = periodCurrencyBreakdownLines(liveMetadata, closedSnapshot)
+        assertEquals(2, rows.size)
+        assertEquals("NO DISPONIBLE", rows.first { it.operationType == "SALE" }.originalAmount)
+        assertEquals("NO DISPONIBLE", rows.first { it.operationType == "SALE" }.baseAmount)
+        assertEquals("123.45", rows.first { it.operationType == "PURCHASE" }.originalAmount)
+        assertEquals("75.00", rows.first { it.operationType == "PURCHASE" }.baseAmount)
+
+        val csv = monthlyReportCsv(
+            "2026-12",
+            PeriodReport(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+            PeriodProfit(0L, true),
+            currencyMetadata = liveMetadata,
+            closingCurrencySnapshot = closedSnapshot
+        )
+        assertTrue(csv.contains("\"PURCHASE\",\"2026-12\",\"123.45\",\"USD\""))
+        assertTrue(csv.contains("\"SALE\",\"2026-12\",\"NO DISPONIBLE\",\"USD\""))
+        assertFalse(csv.contains("999.99"))
+
+        // An empty snapshot means this is a legacy close with no captured currency data.
+        // It is authoritative and must not fall back to mutable transaction metadata.
+        val legacyCsv = monthlyReportCsv(
+            "2026-12",
+            PeriodReport(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+            PeriodProfit(0L, true),
+            currencyMetadata = liveMetadata,
+            closingCurrencySnapshot = emptyList()
+        )
+        assertFalse(legacyCsv.contains("live-sale"))
+        assertFalse(legacyCsv.contains("Operaciones por moneda original"))
+    }
+
+    @Test
+    fun liveCurrencyMetadataDoesNotSumPartiallyKnownAmounts() {
+        val rows = periodCurrencyBreakdownLines(
+            listOf(
+                TransactionCurrencyEntity("SALE", "sale-known", "USD", "2026-12-03T10:00:00", 10_000L),
+                TransactionCurrencyEntity("SALE", "sale-unknown", "USD", "2026-12-04T10:00:00", null)
+            )
+        )
+        assertEquals(1, rows.size)
+        assertEquals("NO DISPONIBLE", rows.single().originalAmount)
+        assertEquals(2, rows.single().recordCount)
+        assertEquals(1, rows.single().knownAmountCount)
+    }
+
+    @Test
+    fun closedMonthDetectionRequiresTheExactCalendarMonth() {
+        assertEquals("2026-12", closedMonthForReportRange("2026-12-01", "2026-12-31"))
+        assertEquals(null, closedMonthForReportRange("2026-12-02", "2026-12-31"))
+        assertEquals(null, closedMonthForReportRange("2026-12-01", "2026-12-30"))
+        assertEquals(null, closedMonthForReportRange("2026-12-01", "2027-01-01"))
     }
 
     @Test

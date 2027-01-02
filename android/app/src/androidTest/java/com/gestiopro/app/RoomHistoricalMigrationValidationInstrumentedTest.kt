@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun historicalRoomMigrationsThroughThirtyNinePassRoomSchemaValidation() {
+    fun historicalRoomMigrationsThroughFortyThreePassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    39,
+                    43,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(39, cursor.getInt(0))
+                        assertEquals(43, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -63,12 +63,16 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertTrue(cursor.moveToFirst())
                         assertEquals("La migración debe crear los cuatro índices del ledger bancario.", 4, cursor.getInt(0))
                     }
-                    migrated.query("PRAGMA integrity_check").use { cursor ->
+                    migrated.query("SELECT COUNT(*) FROM period_closing_currency_breakdowns").use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals("No se deben crear desgloses para cierres históricos.", 0, cursor.getInt(0))
+                    }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
                         assertTrue(cursor.moveToFirst())
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v39 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v43 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -239,7 +243,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v39.", 39, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v43.", 43, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
@@ -337,5 +341,70 @@ private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper
     fun cleanup() {
         preferences.values.forEach { it.edit().clear().commit() }
         root.deleteRecursively()
+    }
+
+}
+
+@RunWith(AndroidJUnit4::class)
+class RoomV39ToV43CurrencyMigrationInstrumentedTest {
+    @Test
+    fun migrationThirtyNineToFortyThreePreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v39-currency-preservation-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 39)
+        legacy.execSQL("""
+            INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents,
+                paidCents, balanceCents, status, createdAt, dueAt, deliveryCents)
+            VALUES('legacy-currency-sale', NULL, 12345, 345, 12000, 4000, 8000,
+                'partial', '2026-01-15T10:00:00', NULL, 0)
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName,
+                43,
+                true,
+                *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("PRAGMA user_version").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(43, cursor.getInt(0))
+                }
+                migrated.query("""
+                    SELECT subtotalCents, discountCents, totalCents, paidCents, balanceCents
+                    FROM sales WHERE id = 'legacy-currency-sale'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(12345L, cursor.getLong(0))
+                    assertEquals(345L, cursor.getLong(1))
+                    assertEquals(12000L, cursor.getLong(2))
+                    assertEquals(4000L, cursor.getLong(3))
+                    assertEquals(8000L, cursor.getLong(4))
+                }
+                migrated.query("SELECT COUNT(*) FROM transaction_currency_metadata").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("No se debe inventar moneda para operaciones históricas.", 0, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue(!cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
     }
 }

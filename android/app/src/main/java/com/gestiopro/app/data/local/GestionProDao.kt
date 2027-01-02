@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.gestiopro.app.domain.Cents
+import com.gestiopro.app.domain.CurrencyAmount
+import com.gestiopro.app.domain.Money
 import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
@@ -262,7 +264,7 @@ abstract class GestionProDao {
         require(account.bankName.isNotBlank() && account.accountName.isNotBlank()) {
             "Indica el banco y el nombre de la cuenta."
         }
-        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(Money.isCompatibleWithLegacyCentStorage(account.currency)) { "La moneda de la cuenta debe ser un código ISO 4217 válido con dos decimales." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
@@ -413,7 +415,7 @@ abstract class GestionProDao {
             "No se puede transferir directamente entre cuentas de monedas distintas."
         }
         if (transfer.direction != "BANK_TO_BANK") {
-            require(cashCurrency in setOf("DOP", "USD") && accounts.single().currency == cashCurrency) {
+            require(Money.isCompatibleWithLegacyCentStorage(cashCurrency) && accounts.single().currency == cashCurrency) {
                 "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
             }
         }
@@ -1188,6 +1190,20 @@ abstract class GestionProDao {
     @Query("SELECT * FROM period_closings ORDER BY month DESC")
     abstract suspend fun allPeriodClosings(): List<PeriodClosingEntity>
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPeriodClosingCurrencyBreakdowns(
+        rows: List<PeriodClosingCurrencyBreakdownEntity>
+    )
+
+    @Query("""
+        SELECT * FROM period_closing_currency_breakdowns
+        WHERE closingId = :closingId
+        ORDER BY currencyCode ASC, referenceType ASC
+    """)
+    abstract suspend fun periodClosingCurrencyBreakdown(
+        closingId: String
+    ): List<PeriodClosingCurrencyBreakdownEntity>
+
     @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
     abstract suspend fun closedPeriodCountForDate(date: String): Int
 
@@ -1329,7 +1345,36 @@ abstract class GestionProDao {
             profitReliable = profit.profitReliable,
             supplierRefundsCents = totals.supplierRefundsCents
         )
+
         insertPeriodClosing(closing)
+        val currencyRows = transactionCurrencyMetadataBetween(
+            "${start}T00:00:00",
+            "${end}T00:00:00"
+        )
+        val currencySnapshots = currencyRows
+            .groupBy { it.currencyCode to it.referenceType }
+            .map { (key, rows) ->
+                val originalKnown = rows.mapNotNull { it.originalAmountMinorUnits }
+                val baseKnown = rows.mapNotNull { it.baseAmountCents }
+                val baseCurrencies = rows.mapNotNull { it.baseCurrencyCode }.distinct()
+                PeriodClosingCurrencyBreakdownEntity(
+                    closingId = closing.id,
+                    currencyCode = key.first,
+                    referenceType = key.second,
+                    recordCount = rows.size,
+                    knownAmountCount = originalKnown.size,
+                    originalAmountMinorUnits = if (originalKnown.size == rows.size) {
+                        originalKnown.fold(0L) { total, amount -> Math.addExact(total, amount) }
+                    } else null,
+                    baseAmountCents = if (baseKnown.size == rows.size && baseCurrencies.size == 1) {
+                        baseKnown.fold(0L) { total, amount -> Math.addExact(total, amount) }
+                    } else null,
+                    baseCurrencyCode = baseCurrencies.singleOrNull()
+                )
+            }
+        if (currencySnapshots.isNotEmpty()) {
+            insertPeriodClosingCurrencyBreakdowns(currencySnapshots)
+        }
         return closing
     }
 
@@ -1447,7 +1492,44 @@ abstract class GestionProDao {
     }
 
     @Transaction
-    open suspend fun recordExpense(expense: ExpenseEntity, bankAccountId: String? = null) {
+    open suspend fun recordExpense(
+        expense: ExpenseEntity,
+        bankAccountId: String? = null,
+        baseCurrencyCode: String,
+        transactionCurrencyCode: String = baseCurrencyCode,
+        exchangeRate: ExchangeRateEntity? = null,
+        originalAmountMinorUnits: Long = expense.amountCents
+    ) {
+        require(Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
+            "La moneda base debe usar dos decimales."
+        }
+        require(Money.isCompatibleWithLegacyCentStorage(transactionCurrencyCode)) {
+            "La moneda del gasto debe usar dos decimales."
+        }
+        if (transactionCurrencyCode == baseCurrencyCode) {
+            require(exchangeRate == null) {
+                "No se necesita una tasa cuando el gasto y la moneda base coinciden."
+            }
+            require(originalAmountMinorUnits == expense.amountCents) {
+                "El importe original debe coincidir con el importe contabilizado sin conversión."
+            }
+        } else {
+            val rate = exchangeRate
+                ?: throw IllegalArgumentException("Registra una tasa explícita para convertir el gasto a la moneda base.")
+            require(rate.sourceCurrency == transactionCurrencyCode && rate.targetCurrency == baseCurrencyCode) {
+                "La tasa no coincide con la moneda del gasto y la moneda base."
+            }
+            val converted = Money.convert(
+                CurrencyAmount(originalAmountMinorUnits, transactionCurrencyCode),
+                rate.toDomain()
+            )
+            require(converted.minorUnits == expense.amountCents) {
+                "El equivalente en moneda base no coincide con la tasa y el importe original."
+            }
+        }
+        require(originalAmountMinorUnits > 0L) {
+            "El importe original debe ser mayor que cero."
+        }
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
@@ -1475,6 +1557,16 @@ abstract class GestionProDao {
             ) {
                 "El gasto ya existe vinculado a otra cuenta bancaria o sin la vinculación solicitada."
             }
+            // Do not backfill currency metadata for pre-migration expenses.
+            transactionCurrency("EXPENSE", expense.id)?.let { metadata ->
+                require(
+                    metadata.currencyCode == transactionCurrencyCode &&
+                        metadata.baseCurrencyCode == baseCurrencyCode &&
+                        metadata.originalAmountMinorUnits == originalAmountMinorUnits &&
+                        metadata.baseAmountCents == normalized.amountCents &&
+                        metadata.exchangeRateId == exchangeRate?.id
+                ) { "La referencia del gasto ya existe con otra moneda contable." }
+            }
             return
         }
         requireOpenPeriod(expense.occurredAt)
@@ -1491,8 +1583,24 @@ abstract class GestionProDao {
             val account = bankAccountById(bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
             require(account.active) { "No se pueden registrar gastos en una cuenta bancaria inactiva." }
+            require(account.currency == baseCurrencyCode) {
+                "La moneda de la cuenta bancaria (${account.currency}) no coincide con la moneda base del gasto ($baseCurrencyCode)."
+            }
         }
+        exchangeRate?.let { insertExchangeRate(it) }
         insertExpense(normalized)
+        recordTransactionCurrency(
+            TransactionCurrencyEntity(
+                referenceType = "EXPENSE",
+                referenceId = normalized.id,
+                currencyCode = transactionCurrencyCode,
+                recordedAt = normalized.createdAt,
+                originalAmountMinorUnits = originalAmountMinorUnits,
+                baseAmountCents = normalized.amountCents,
+                baseCurrencyCode = baseCurrencyCode,
+                exchangeRateId = exchangeRate?.id
+            )
+        )
         if (bankAccountId != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -3226,6 +3334,20 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        transactionCurrency("SUPPLIER_PAYMENT", original.id)?.let { originalCurrency ->
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SUPPLIER_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    currencyCode = originalCurrency.currencyCode,
+                    recordedAt = reversedAt,
+                    originalAmountMinorUnits = originalCurrency.originalAmountMinorUnits,
+                    baseAmountCents = originalCurrency.baseAmountCents,
+                    baseCurrencyCode = originalCurrency.baseCurrencyCode,
+                    exchangeRateId = originalCurrency.exchangeRateId
+                )
+            )
+        }
         val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
@@ -3297,6 +3419,12 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        val saleReturnCurrency = transactionCurrency("SALE_RETURN", returnId)
+        if (selectedBank != null && saleReturnCurrency != null) {
+            require(selectedBank.currency == saleReturnCurrency.currencyCode) {
+                "La moneda de la cuenta bancaria no coincide con la moneda contable del reembolso."
+            }
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
@@ -3388,6 +3516,12 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        val purchaseReturnCurrency = transactionCurrency("PURCHASE_RETURN", returnId)
+        if (selectedBank != null && purchaseReturnCurrency != null) {
+            require(selectedBank.currency == purchaseReturnCurrency.currencyCode) {
+                "La moneda de la cuenta bancaria no coincide con la moneda contable del reembolso."
+            }
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
@@ -3942,6 +4076,7 @@ LIMIT :limit OFFSET :offset
         require(purchaseReturn.reason.isNotBlank())
         val purchase = findPurchase(purchaseReturn.purchaseId)
             ?: throw IllegalArgumentException("La compra no existe.")
+        val purchaseCurrency = transactionCurrency("PURCHASE", purchase.id)
         require(purchase.status != "cancelled") { "No se puede devolver una compra anulada." }
         val originalPurchaseLines = purchaseLinesForPurchase(purchase.id)
         require(lines.map { it.purchaseLineId }.distinct().size == lines.size) {
@@ -4040,6 +4175,19 @@ LIMIT :limit OFFSET :offset
 
         insertPurchaseReturn(normalizedReturn)
         insertPurchaseReturnLines(lines)
+        val returnBaseCurrency = purchaseCurrency?.baseCurrencyCode ?: purchaseCurrency?.currencyCode
+        if (!returnBaseCurrency.isNullOrBlank()) {
+            // Return amounts are stored in the base-currency ledger, not invoice currency units.
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "PURCHASE_RETURN",
+                referenceId = purchaseReturn.id,
+                currencyCode = returnBaseCurrency,
+                recordedAt = purchaseReturn.createdAt,
+                originalAmountMinorUnits = purchaseReturn.amountCents,
+                baseAmountCents = purchaseReturn.amountCents,
+                baseCurrencyCode = returnBaseCurrency
+            ))
+        }
         val nextStatus = when {
             nextBalance == 0L -> "paid"
             nextPaid == 0L -> "open"
@@ -4111,7 +4259,8 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         paymentMethod: String = "Efectivo",
         serviceLines: List<SaleServiceLineEntity> = emptyList(),
-        bankAccountId: String? = null
+        bankAccountId: String? = null,
+        currencyCode: String? = null
     ): Boolean {
         require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
         require(sale.id == idempotencyKey) {
@@ -4130,6 +4279,12 @@ LIMIT :limit OFFSET :offset
                 existing.deliveryCents == sale.deliveryCents
             require(sameHeader) {
                 "La clave de esta venta ya fue utilizada con otros datos."
+            }
+            val existingCurrency = transactionCurrency("SALE", idempotencyKey)
+            if (existingCurrency != null && currencyCode != null) {
+                require(existingCurrency.currencyCode == currencyCode) {
+                    "La clave de esta venta ya fue utilizada con otra moneda."
+                }
             }
             val savedLines = saleLinesForSale(idempotencyKey)
                 .map { listOf(it.productId, it.description, it.quantityMilliUnits, it.unitPriceCents, it.lineTotalCents) }
@@ -4179,6 +4334,40 @@ LIMIT :limit OFFSET :offset
             serviceLines = serviceLines,
             bankAccountId = bankAccountId
         )
+        currencyCode?.let { code ->
+            // Sales are currently entered and posted in the business base currency.
+            // Keep both sides explicit so later reporting never has to infer them.
+            val baseCode = code
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SALE",
+                    referenceId = sale.id,
+                    currencyCode = code,
+                    recordedAt = paidAt,
+                    originalAmountMinorUnits = sale.totalCents,
+                    baseAmountCents = sale.totalCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+            // The initial collection is created inside createSaleWithInitialPayment.
+            // Attach its currency only after the parent metadata exists, matching
+            // the same base-currency ledger used by subsequent collections.
+            paymentsForSale(sale.id)
+                .filter { it.note == "Pago inicial" }
+                .forEach { payment ->
+                    recordTransactionCurrency(
+                        TransactionCurrencyEntity(
+                            referenceType = "SALE_PAYMENT",
+                            referenceId = payment.id,
+                            currencyCode = baseCode,
+                            recordedAt = payment.paidAt,
+                            originalAmountMinorUnits = payment.amountCents,
+                            baseAmountCents = payment.amountCents,
+                            baseCurrencyCode = baseCode
+                        )
+                    )
+                }
+        }
         return true
     }
 
@@ -4190,7 +4379,14 @@ LIMIT :limit OFFSET :offset
         initialPaymentCents: Long,
         paidAt: String,
         paymentMethod: String = "Efectivo",
-        bankAccountId: String? = null
+        bankAccountId: String? = null,
+        currencyCode: String? = null,
+        exchangeRate: ExchangeRateEntity? = null,
+        originalAmountMinorUnits: Long? = null,
+        baseCurrencyCode: String? = null,
+        initialPaymentCurrencyCode: String? = null,
+        initialPaymentBankAmountMinorUnits: Long? = null,
+        initialPaymentExchangeRate: ExchangeRateEntity? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -4203,12 +4399,65 @@ LIMIT :limit OFFSET :offset
             // This nested @Transaction runs inside this method's Room transaction.
             // It validates lines, updates stock/cost, and inserts purchase + movement rows.
             createPurchaseWithLines(purchase, lines)
+            currencyCode?.let { code ->
+                val baseCode = baseCurrencyCode ?: code
+                require(Money.isCompatibleWithLegacyCentStorage(code) && Money.isCompatibleWithLegacyCentStorage(baseCode)) {
+                    "La compra y la moneda base deben usar dos decimales."
+                }
+                if (code == baseCode) {
+                    require(exchangeRate == null) { "No se necesita una tasa cuando la compra y la moneda base coinciden." }
+                    require(originalAmountMinorUnits == null || originalAmountMinorUnits == purchase.totalCents) {
+                        "El importe original debe coincidir con el total contabilizado cuando no hay conversión."
+                    }
+                } else {
+                    val rate = exchangeRate ?: throw IllegalArgumentException("Registra una tasa explícita para convertir la compra a la moneda base.")
+                    require(rate.sourceCurrency == code && rate.targetCurrency == baseCode) {
+                        "La tasa no coincide con la moneda de la compra y la moneda base."
+                    }
+                    val original = originalAmountMinorUnits
+                        ?: throw IllegalArgumentException("Falta el total original de la compra.")
+                    val converted = Money.convert(
+                        com.gestiopro.app.domain.CurrencyAmount(original, code),
+                        rate.toDomain()
+                    )
+                    require(converted.currencyCode == baseCode) {
+                        "La tasa no produce un importe en la moneda base esperada."
+                    }
+                    val lineRoundingTolerance = lines.fold(BigInteger.ZERO) { total, line ->
+                        val quantity = BigInteger.valueOf(line.quantityMilliUnits)
+                        val perUnitRounding = quantity.add(BigInteger.valueOf(1_999L))
+                            .divide(BigInteger.valueOf(2_000L))
+                        total.add(perUnitRounding)
+                    }.add(BigInteger.valueOf(lines.size.toLong() + 1L))
+                    val conversionDifference = BigInteger.valueOf(purchase.totalCents)
+                        .subtract(BigInteger.valueOf(converted.minorUnits)).abs()
+                    require(conversionDifference <= lineRoundingTolerance) {
+                        "El total contabilizado no coincide con la tasa y el redondeo permitido por las líneas de compra."
+                    }
+                    insertExchangeRate(rate)
+                }
+                recordTransactionCurrency(
+                    TransactionCurrencyEntity(
+                        referenceType = "PURCHASE",
+                        referenceId = purchase.id,
+                        currencyCode = code,
+                        recordedAt = paidAt,
+                        originalAmountMinorUnits = originalAmountMinorUnits ?: purchase.totalCents,
+                        baseAmountCents = purchase.totalCents,
+                        baseCurrencyCode = baseCode,
+                        exchangeRateId = exchangeRate?.id
+                    )
+                )
+            }
             if (initialPaymentCents > 0L) {
                 stage = "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE"
                 val result = registerSupplierPayment(
                     purchase.id, initialPaymentCents, paidAt, "Pago inicial",
                     paymentMethod = paymentMethod,
-                    bankAccountId = bankAccountId
+                    bankAccountId = bankAccountId,
+                    paymentCurrencyCode = initialPaymentCurrencyCode,
+                    bankMovementAmountMinorUnits = initialPaymentBankAmountMinorUnits,
+                    exchangeRate = initialPaymentExchangeRate
                 )
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el pago inicial al proveedor."
@@ -4232,7 +4481,10 @@ LIMIT :limit OFFSET :offset
         note: String,
         externalReference: String? = null,
         paymentMethod: String = "Sin clasificar",
-        bankAccountId: String? = null
+        bankAccountId: String? = null,
+        paymentCurrencyCode: String? = null,
+        bankMovementAmountMinorUnits: Long? = null,
+        exchangeRate: ExchangeRateEntity? = null
     ): PaymentValidation {
         var stage = "VALIDATE_SUPPLIER_PAYMENT"
         try {
@@ -4246,6 +4498,46 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        // Do not infer a currency for historical purchases without explicit metadata.
+        val parentCurrency = transactionCurrency("PURCHASE", purchaseId)
+        val baseCurrencyCode = parentCurrency?.baseCurrencyCode ?: parentCurrency?.currencyCode
+        val effectivePaymentCurrency = paymentCurrencyCode ?: baseCurrencyCode
+        val bankAmount = bankMovementAmountMinorUnits ?: amountCents
+        require(bankAmount > 0L) { "El importe debitado de la cuenta debe ser mayor que cero." }
+        if (parentCurrency != null) {
+            require(effectivePaymentCurrency != null && Money.isCompatibleWithLegacyCentStorage(effectivePaymentCurrency)) {
+                "Indica una moneda válida para el pago."
+            }
+            if (effectivePaymentCurrency == baseCurrencyCode) {
+                require(exchangeRate == null && bankAmount == amountCents) {
+                    "Un pago en moneda base no necesita conversión y debe coincidir con el importe aplicado a la deuda."
+                }
+            } else {
+                val rate = exchangeRate ?: throw IllegalArgumentException("Registra la tasa aplicada al pago en moneda extranjera.")
+                require(rate.sourceCurrency == effectivePaymentCurrency && rate.targetCurrency == baseCurrencyCode) {
+                    "La tasa no coincide con la moneda del pago y la moneda base."
+                }
+                val converted = Money.convert(
+                    com.gestiopro.app.domain.CurrencyAmount(bankAmount, effectivePaymentCurrency),
+                    rate.toDomain()
+                )
+                require(converted.minorUnits == amountCents) {
+                    "El equivalente convertido no coincide con el importe aplicado a la deuda."
+                }
+            }
+        } else {
+            require(paymentCurrencyCode == null && exchangeRate == null && bankMovementAmountMinorUnits == null) {
+                "No se puede asignar una moneda a un pago de una compra histórica sin metadata."
+            }
+            require(bankAccountId == null) {
+                "No se puede debitar una cuenta bancaria para una compra histórica sin metadata monetaria que permita verificar la moneda de la cuenta."
+            }
+        }
+        if (selectedBank != null && effectivePaymentCurrency != null) {
+            require(selectedBank.currency == effectivePaymentCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero el pago se registra en $effectivePaymentCurrency."
+            }
+        }
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4254,9 +4546,38 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                val existingMovement = bankAccountMovementByReference(
+                    "SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT"
+                )
                 require(
-                    bankAccountMovementByReference("SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT")?.bankAccountId == bankAccountId
-                ) { "La referencia del pago ya está asociada a otra cuenta bancaria." }
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.amountCents == -bankAmount
+                ) { "La referencia del pago ya está asociada a otra cuenta o importe bancario." }
+                val existingCurrency = transactionCurrency("SUPPLIER_PAYMENT", existing.id)
+                if (parentCurrency == null) {
+                    require(existingCurrency == null) {
+                        "La referencia del pago ya fue registrada con metadata monetaria."
+                    }
+                } else {
+                    val existingRate = existingCurrency?.exchangeRateId?.let { exchangeRateById(it) }
+                    require(
+                        existingCurrency != null &&
+                            existingCurrency.currencyCode == effectivePaymentCurrency &&
+                            existingCurrency.originalAmountMinorUnits == bankAmount &&
+                            existingCurrency.baseAmountCents == amountCents &&
+                            existingCurrency.baseCurrencyCode == baseCurrencyCode &&
+                            existingCurrency.exchangeRateId == exchangeRate?.id &&
+                            (exchangeRate == null || (
+                                existingRate?.sourceCurrency == exchangeRate.sourceCurrency &&
+                                    existingRate.targetCurrency == exchangeRate.targetCurrency &&
+                                    existingRate.rate == exchangeRate.rate &&
+                                    existingRate.effectiveAt == exchangeRate.effectiveAt &&
+                                    existingRate.source == exchangeRate.source
+                            ))
+                    ) { "La referencia del pago ya fue registrada con otros importes o tasa de cambio." }
+                }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
@@ -4283,6 +4604,21 @@ LIMIT :limit OFFSET :offset
                 paymentMethod = paymentMethod
             )
         )
+        if (parentCurrency != null) {
+            val baseCode = baseCurrencyCode!!
+            val paymentCode = effectivePaymentCurrency!!
+            if (exchangeRate != null) insertExchangeRate(exchangeRate)
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SUPPLIER_PAYMENT",
+                referenceId = supplierPaymentId,
+                currencyCode = paymentCode,
+                recordedAt = paidAt,
+                originalAmountMinorUnits = bankAmount,
+                baseAmountCents = amountCents,
+                baseCurrencyCode = baseCode,
+                exchangeRateId = exchangeRate?.id
+            ))
+        }
         if (bankAccountId != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -4291,7 +4627,7 @@ LIMIT :limit OFFSET :offset
                     movementType = "SUPPLIER_PAYMENT",
                     referenceType = "SUPPLIER_PAYMENT",
                     referenceId = supplierPaymentId,
-                    amountCents = -amountCents,
+                    amountCents = -bankAmount,
                     occurredAt = paidAt,
                     createdAt = paidAt
                 )
@@ -4332,6 +4668,15 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
+        // Only propagate a currency explicitly recorded on the parent sale.
+        // Legacy sales without metadata remain unassigned.
+        val parentCurrency = transactionCurrency("SALE", saleId)
+        if (selectedBank != null && parentCurrency != null) {
+            val expectedCurrency = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
+            require(selectedBank.currency == expectedCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero este cobro se contabiliza en $expectedCurrency."
+            }
+        }
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4368,6 +4713,18 @@ LIMIT :limit OFFSET :offset
                 paymentMethod = paymentMethod
             )
         )
+        if (parentCurrency != null) {
+            val paymentCurrency = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SALE_PAYMENT",
+                referenceId = salePaymentId,
+                currencyCode = paymentCurrency,
+                recordedAt = paidAt,
+                originalAmountMinorUnits = amountCents,
+                baseAmountCents = amountCents,
+                baseCurrencyCode = paymentCurrency
+            ))
+        }
         if (bankAccountId != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -4450,6 +4807,20 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        transactionCurrency("SALE_PAYMENT", original.id)?.let { originalCurrency ->
+            val baseCode = originalCurrency.baseCurrencyCode ?: originalCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SALE_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    currencyCode = baseCode,
+                    recordedAt = reversedAt,
+                    originalAmountMinorUnits = original.amountCents,
+                    baseAmountCents = original.amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
@@ -4540,6 +4911,7 @@ LIMIT :limit OFFSET :offset
         require(saleReturn.refundCompletedAt == null)
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        val saleCurrency = transactionCurrency("SALE", sale.id)
         require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
         val originalSaleLines = saleLinesForSale(sale.id)
         require(lines.map { it.saleLineId }.distinct().size == lines.size) { "No repitas una misma línea en la devolución." }
@@ -4651,6 +5023,19 @@ LIMIT :limit OFFSET :offset
         }
         insertSaleReturn(normalizedReturn)
         insertSaleReturnLines(lines)
+        val returnBaseCurrency = saleCurrency?.baseCurrencyCode ?: saleCurrency?.currencyCode
+        if (!returnBaseCurrency.isNullOrBlank()) {
+            // Return amounts are stored in the base-currency ledger.
+            recordTransactionCurrency(TransactionCurrencyEntity(
+                referenceType = "SALE_RETURN",
+                referenceId = saleReturn.id,
+                currencyCode = returnBaseCurrency,
+                recordedAt = saleReturn.createdAt,
+                originalAmountMinorUnits = saleReturn.amountCents,
+                baseAmountCents = saleReturn.amountCents,
+                baseCurrencyCode = returnBaseCurrency
+            ))
+        }
         val nextStatus = when {
             nextBalance == 0L -> "paid"
             nextPaid == 0L -> "open"
@@ -5175,7 +5560,15 @@ LIMIT :limit OFFSET :offset
      * independent of inventory and never creates a sale or stock movement.
      */
     @Transaction
-    open suspend fun recordPerformedServiceCharge(charge: ServiceChargeEntity) {
+    open suspend fun recordPerformedServiceCharge(
+        charge: ServiceChargeEntity,
+        currencyCode: String? = null
+    ) {
+        currencyCode?.let {
+            require(Money.isCompatibleWithLegacyCentStorage(it)) {
+                "La moneda del servicio debe usar dos decimales mientras el cargo se almacene en centavos."
+            }
+        }
         requireOpenPeriod(charge.performedAt)
         require(charge.id.isNotBlank() && charge.description.isNotBlank()) {
             "La descripción del servicio es obligatoria."
@@ -5203,6 +5596,19 @@ LIMIT :limit OFFSET :offset
             require(serviceById(charge.serviceId) != null) { "El servicio asociado no existe." }
         }
         insertServiceCharge(charge)
+        currencyCode?.let { code ->
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SERVICE_CHARGE",
+                    referenceId = charge.id,
+                    currencyCode = code,
+                    recordedAt = charge.createdAt,
+                    originalAmountMinorUnits = charge.amountCents,
+                    baseAmountCents = charge.amountCents,
+                    baseCurrencyCode = code
+                )
+            )
+        }
     }
 
     /** Partial collections are applied only to the outstanding service balance. */
@@ -5229,6 +5635,15 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
+        // Legacy service charges remain unassigned; only explicit metadata may
+        // constrain the receiving bank account or label the new collection.
+        val chargeCurrency = transactionCurrency("SERVICE_CHARGE", chargeId)
+        if (selectedBank != null && chargeCurrency != null) {
+            val expectedCurrency = chargeCurrency.baseCurrencyCode ?: chargeCurrency.currencyCode
+            require(selectedBank.currency == expectedCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero este cobro se contabiliza en $expectedCurrency."
+            }
+        }
         if (!externalReference.isNullOrBlank()) {
             val existing = servicePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5263,6 +5678,20 @@ LIMIT :limit OFFSET :offset
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (chargeCurrency != null) {
+            val baseCode = chargeCurrency.baseCurrencyCode ?: chargeCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SERVICE_PAYMENT",
+                    referenceId = servicePaymentId,
+                    currencyCode = baseCode,
+                    recordedAt = paidAt,
+                    originalAmountMinorUnits = amountCents,
+                    baseAmountCents = amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         if (bankAccountId != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "service-payment:$servicePaymentId",
@@ -5311,6 +5740,20 @@ LIMIT :limit OFFSET :offset
         val originalMovement = bankAccountMovementByReference(
             "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"
         )
+        transactionCurrency("SERVICE_PAYMENT", original.id)?.let { originalCurrency ->
+            val baseCode = originalCurrency.baseCurrencyCode ?: originalCurrency.currencyCode
+            recordTransactionCurrency(
+                TransactionCurrencyEntity(
+                    referenceType = "SERVICE_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    currencyCode = baseCode,
+                    recordedAt = reversedAt,
+                    originalAmountMinorUnits = original.amountCents,
+                    baseAmountCents = original.amountCents,
+                    baseCurrencyCode = baseCode
+                )
+            )
+        }
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "service-payment-reversal:" + original.id,
@@ -5379,5 +5822,84 @@ LIMIT :limit OFFSET :offset
 
     @Query("SELECT * FROM module_feature_settings WHERE id = 'default' LIMIT 1")
     abstract suspend fun moduleFeatureSettings(): ModuleFeatureSettingsEntity?
+
+    /** Stores an immutable explicit exchange-rate observation. */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertExchangeRate(rate: ExchangeRateEntity)
+
+    @Query("SELECT * FROM exchange_rates WHERE id = :rateId LIMIT 1")
+    abstract suspend fun exchangeRateById(rateId: String): ExchangeRateEntity?
+
+    @Query("""
+        SELECT * FROM exchange_rates
+        WHERE sourceCurrency = :sourceCurrency
+          AND targetCurrency = :targetCurrency
+          AND effectiveAt <= :asOfDate
+        ORDER BY effectiveAt DESC, createdAt DESC
+        LIMIT 1
+    """)
+    abstract suspend fun latestExchangeRate(
+        sourceCurrency: String,
+        targetCurrency: String,
+        asOfDate: String
+    ): ExchangeRateEntity?
+
+    @Query("""
+        SELECT * FROM exchange_rates
+        WHERE sourceCurrency = :sourceCurrency
+          AND targetCurrency = :targetCurrency
+        ORDER BY effectiveAt DESC, createdAt DESC
+    """)
+    abstract suspend fun exchangeRatesForPair(
+        sourceCurrency: String,
+        targetCurrency: String
+    ): List<ExchangeRateEntity>
+
+    /**
+     * Assigns a currency exactly once to a newly confirmed operation.
+     * ABORT semantics make the metadata immutable; callers cannot overwrite it.
+     */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun recordTransactionCurrency(metadata: TransactionCurrencyEntity)
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
+        WHERE referenceType = :referenceType AND referenceId = :referenceId
+        LIMIT 1
+    """)
+    abstract suspend fun transactionCurrency(
+        referenceType: String,
+        referenceId: String
+    ): TransactionCurrencyEntity?
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
+        WHERE referenceType = 'EXPENSE' AND referenceId IN (:referenceIds)
+    """)
+    abstract suspend fun expenseCurrencyMetadata(
+        referenceIds: List<String>
+    ): List<TransactionCurrencyEntity>
+
+    @Query("SELECT * FROM exchange_rates WHERE id IN (:rateIds)")
+    abstract suspend fun exchangeRatesByIds(rateIds: List<String>): List<ExchangeRateEntity>
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
+        WHERE recordedAt >= :startInclusive AND recordedAt < :endExclusive
+        ORDER BY currencyCode ASC, referenceType ASC, recordedAt ASC, referenceId ASC
+    """)
+    abstract suspend fun transactionCurrencyMetadataBetween(
+        startInclusive: String,
+        endExclusive: String
+    ): List<TransactionCurrencyEntity>
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
+        WHERE currencyCode = :currencyCode
+        ORDER BY recordedAt ASC, referenceType ASC, referenceId ASC
+    """)
+    abstract suspend fun transactionsForCurrency(
+        currencyCode: String
+    ): List<TransactionCurrencyEntity>
 
 }

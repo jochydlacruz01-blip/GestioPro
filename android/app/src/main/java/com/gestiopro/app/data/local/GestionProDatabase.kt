@@ -45,9 +45,12 @@ import java.io.File
         ModuleFeatureSettingsEntity::class,
         ServiceChargeEntity::class,
         ServicePaymentEntity::class,
-        SaleServiceLineEntity::class
+        SaleServiceLineEntity::class,
+        ExchangeRateEntity::class,
+        TransactionCurrencyEntity::class,
+        PeriodClosingCurrencyBreakdownEntity::class
     ],
-    version = 39,
+    version = 43,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -900,6 +903,65 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds auditable currency metadata without rewriting any legacy ledger row. */
+        internal val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS exchange_rates (id TEXT NOT NULL PRIMARY KEY, sourceCurrency TEXT NOT NULL, targetCurrency TEXT NOT NULL, rate TEXT NOT NULL, effectiveAt TEXT NOT NULL, source TEXT NOT NULL, createdAt TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_exchange_rates_sourceCurrency_targetCurrency_effectiveAt ON exchange_rates(sourceCurrency, targetCurrency, effectiveAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS transaction_currency_metadata (referenceType TEXT NOT NULL, referenceId TEXT NOT NULL, currencyCode TEXT NOT NULL, recordedAt TEXT NOT NULL, PRIMARY KEY(referenceType, referenceId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_currency_metadata_currencyCode ON transaction_currency_metadata(currencyCode)")
+                // Legacy operations remain unassigned: their original currency is unknown.
+            }
+        }
+
+        /** Adds immutable original/base amount linkage to each explicitly assigned currency. */
+        internal val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existingColumns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(transaction_currency_metadata)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) existingColumns += cursor.getString(nameIndex)
+                }
+                if ("originalAmountMinorUnits" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN originalAmountMinorUnits INTEGER")
+                if ("baseAmountCents" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseAmountCents INTEGER")
+                if ("baseCurrencyCode" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseCurrencyCode TEXT")
+                if ("exchangeRateId" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN exchangeRateId TEXT")
+                // Existing currency tags remain valid but have no fabricated historical conversion snapshot.
+            }
+        }
+
+        /** Allows transaction-specific rates for multiple purchases on the same business date. */
+        internal val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS index_exchange_rates_sourceCurrency_targetCurrency_effectiveAt")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_exchange_rates_sourceCurrency_targetCurrency_effectiveAt ON exchange_rates(sourceCurrency, targetCurrency, effectiveAt)")
+            }
+        }
+
+        /** Stores immutable original-currency totals alongside each monthly close. */
+        internal val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS period_closing_currency_breakdowns (
+                        closingId TEXT NOT NULL,
+                        currencyCode TEXT NOT NULL,
+                        referenceType TEXT NOT NULL,
+                        recordCount INTEGER NOT NULL,
+                        knownAmountCount INTEGER NOT NULL,
+                        originalAmountMinorUnits INTEGER,
+                        baseAmountCents INTEGER,
+                        baseCurrencyCode TEXT,
+                        PRIMARY KEY(closingId, currencyCode, referenceType),
+                        FOREIGN KEY(closingId) REFERENCES period_closings(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_period_closing_currency_breakdowns_currencyCode ON period_closing_currency_breakdowns(currencyCode)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_period_closing_currency_breakdowns_referenceType ON period_closing_currency_breakdowns(referenceType)")
+                // Historical closings remain untouched; no currency is inferred retroactively.
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -910,7 +972,8 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39,
+            MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

@@ -416,6 +416,46 @@ class RestoreRecoveryInstrumentedTest {
                 updatedAt = createdAt
             )
             dao.createBankAccount(bankAccount)
+            dao.recordTransactionCurrency(
+                com.gestiopro.app.data.local.TransactionCurrencyEntity(
+                    referenceType = "SALE_PAYMENT",
+                    referenceId = "backup-currency-reference",
+                    currencyCode = "USD",
+                    recordedAt = createdAt,
+                    originalAmountMinorUnits = 2_500L,
+                    baseAmountCents = 150_000L,
+                    baseCurrencyCode = "DOP",
+                    exchangeRateId = "backup-rate-reference"
+                )
+            )
+            dao.insertPeriodClosing(
+                com.gestiopro.app.data.local.PeriodClosingEntity(
+                    id = "backup-period-closing",
+                    month = "2026-11",
+                    salesTotalCents = 0L,
+                    collectionsCents = 0L,
+                    receivablesCents = 0L,
+                    purchasesTotalCents = 0L,
+                    supplierPaymentsCents = 0L,
+                    payablesCents = 0L,
+                    grossProfitCents = 0L,
+                    closedAt = createdAt
+                )
+            )
+            dao.insertPeriodClosingCurrencyBreakdowns(
+                listOf(
+                    com.gestiopro.app.data.local.PeriodClosingCurrencyBreakdownEntity(
+                        closingId = "backup-period-closing",
+                        currencyCode = "USD",
+                        referenceType = "SALE",
+                        recordCount = 2,
+                        knownAmountCount = 2,
+                        originalAmountMinorUnits = 25_000L,
+                        baseAmountCents = 15_000L,
+                        baseCurrencyCode = "DOP"
+                    )
+                )
+            )
             dao.recordBankAccountMovement(
                 com.gestiopro.app.data.local.BankAccountMovementEntity(
                     id = "backup-bank-movement",
@@ -480,6 +520,16 @@ class RestoreRecoveryInstrumentedTest {
             )
             assertEquals("backup-bank-account", restoredBankMovement?.bankAccountId)
             assertEquals(12_500L, restoredBankMovement?.amountCents)
+            val restoredCurrency = restoredDao.transactionCurrency("SALE_PAYMENT", "backup-currency-reference")
+            assertEquals("USD", restoredCurrency?.currencyCode)
+            assertEquals(2_500L, restoredCurrency?.originalAmountMinorUnits)
+            assertEquals(150_000L, restoredCurrency?.baseAmountCents)
+            assertEquals("DOP", restoredCurrency?.baseCurrencyCode)
+            assertEquals("backup-rate-reference", restoredCurrency?.exchangeRateId)
+            val restoredClosingBreakdown = restoredDao.periodClosingCurrencyBreakdown("backup-period-closing")
+            assertEquals(1, restoredClosingBreakdown.size)
+            assertEquals(25_000L, restoredClosingBreakdown.single().originalAmountMinorUnits)
+            assertEquals(15_000L, restoredClosingBreakdown.single().baseAmountCents)
             assertEquals("Negocio original", BusinessProfile.load(context).businessName)
             assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
             assertEquals("photo-original", File(photoDirectory, photoName).readText())
@@ -641,7 +691,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(39, cursor.getInt(0))
+                    assertEquals(43, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()

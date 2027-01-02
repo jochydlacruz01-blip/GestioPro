@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 39
+    private const val SUPPORTED_SCHEMA_VERSION = 43
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -489,6 +489,19 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
             if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
+            if (backupSchemaVersion >= 40) requiredTables += setOf("exchange_rates", "transaction_currency_metadata")
+            if (backupSchemaVersion >= 43) requiredTables += "period_closing_currency_breakdowns"
+            if (backupSchemaVersion >= 41) {
+                val requiredCurrencyColumns = setOf("originalAmountMinorUnits", "baseAmountCents", "baseCurrencyCode", "exchangeRateId")
+                val foundCurrencyColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(transaction_currency_metadata)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) foundCurrencyColumns += cursor.getString(nameIndex)
+                }
+                check(foundCurrencyColumns.containsAll(requiredCurrencyColumns)) {
+                    "La copia no contiene los datos de conversión monetaria requeridos."
+                }
+            }
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)

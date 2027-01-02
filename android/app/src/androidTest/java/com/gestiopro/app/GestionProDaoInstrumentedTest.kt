@@ -46,6 +46,19 @@ class GestionProDaoInstrumentedTest {
         return id
     }
 
+    private suspend fun recordDopPurchaseCurrency(purchaseId: String, amountCents: Long, timestamp: String = now()) {
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "PURCHASE",
+            referenceId = purchaseId,
+            currencyCode = "DOP",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = amountCents,
+            baseAmountCents = amountCents,
+            baseCurrencyCode = "DOP",
+            exchangeRateId = null
+        ))
+    }
+
     private fun isolatedTestContext(): Context =
         IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
             .also(isolatedContexts::add)
@@ -62,8 +75,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(38, migrations.size)
-        for (version in 1 until 39) {
+        assertEquals(42, migrations.size)
+        for (version in 1 until 43) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -166,6 +179,92 @@ class GestionProDaoInstrumentedTest {
                 amountCents = 1_000L, occurredAt = timestamp, note = "", createdAt = timestamp
             ))
         }.isFailure)
+    }
+
+    @Test
+    fun bankTransfersRequireMatchingCurrenciesAndPreserveAccountSelection() = runBlocking {
+        val timestamp = now()
+        suspend fun addAccount(id: String, currency: String) {
+            dao.createBankAccount(BankAccountEntity(
+                id = id,
+                bankName = "Banco de prueba",
+                accountName = "Cuenta $id",
+                currency = currency,
+                active = true,
+                createdAt = timestamp,
+                updatedAt = timestamp
+            ))
+        }
+        addAccount("transfer-dop-source", "DOP")
+        addAccount("transfer-dop-destination", "DOP")
+        addAccount("transfer-usd-destination", "USD")
+
+        dao.recordBankAccountTransfer(
+            CashBankTransferEntity(
+                id = "bank-to-bank-same-currency",
+                direction = "BANK_TO_BANK",
+                amountCents = 25_000L,
+                occurredAt = timestamp,
+                note = "Transferencia interna DOP",
+                createdAt = timestamp,
+                sourceBankAccountId = "transfer-dop-source",
+                destinationBankAccountId = "transfer-dop-destination"
+            ),
+            cashCurrency = "DOP"
+        )
+        dao.recordBankAccountTransfer(
+            CashBankTransferEntity(
+                id = "cash-to-bank-same-currency",
+                direction = "CASH_TO_BANK",
+                amountCents = 5_000L,
+                occurredAt = timestamp,
+                note = "Depósito en cuenta DOP",
+                createdAt = timestamp,
+                destinationBankAccountId = "transfer-dop-destination"
+            ),
+            cashCurrency = "DOP"
+        )
+
+        assertTrue("No se permite transferir directamente entre cuentas DOP y USD.", runCatching {
+            dao.recordBankAccountTransfer(
+                CashBankTransferEntity(
+                    id = "bank-to-bank-cross-currency",
+                    direction = "BANK_TO_BANK",
+                    amountCents = 10_000L,
+                    occurredAt = timestamp,
+                    note = "Debe rechazarse sin tasa explícita",
+                    createdAt = timestamp,
+                    sourceBankAccountId = "transfer-dop-source",
+                    destinationBankAccountId = "transfer-usd-destination"
+                ),
+                cashCurrency = "DOP"
+            )
+        }.isFailure)
+        assertTrue("No se deposita caja DOP en una cuenta USD sin conversión explícita.", runCatching {
+            dao.recordBankAccountTransfer(
+                CashBankTransferEntity(
+                    id = "cash-to-usd-bank",
+                    direction = "CASH_TO_BANK",
+                    amountCents = 10_000L,
+                    occurredAt = timestamp,
+                    note = "Debe rechazarse por moneda",
+                    createdAt = timestamp,
+                    destinationBankAccountId = "transfer-usd-destination"
+                ),
+                cashCurrency = "DOP"
+            )
+        }.isFailure)
+
+        val transfers = dao.cashBankTransfersBetween(
+            timestamp.substringBefore('T') + "T00:00:00",
+            LocalDate.parse(timestamp.substringBefore('T')).plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(2, transfers.size)
+        assertTrue(transfers.any { it.id == "bank-to-bank-same-currency" })
+        assertTrue(transfers.any { it.id == "cash-to-bank-same-currency" })
+        assertFalse(transfers.any { it.id == "bank-to-bank-cross-currency" || it.id == "cash-to-usd-bank" })
+        assertEquals("transfer-dop-source", transfers.single { it.id == "bank-to-bank-same-currency" }.sourceBankAccountId)
+        assertEquals("transfer-dop-destination", transfers.single { it.id == "bank-to-bank-same-currency" }.destinationBankAccountId)
     }
 
     @After
@@ -1030,7 +1129,7 @@ class GestionProDaoInstrumentedTest {
                 id = "method-expense", category = "Prueba", description = "Método no permitido",
                 amountCents = 1_000L, occurredAt = timestamp, paymentMethod = "Tarjeta",
                 note = "", createdAt = timestamp
-            ))
+            ), baseCurrencyCode = "DOP")
         }.isFailure)
 
         assertTrue(dao.registerPayment(
@@ -1091,6 +1190,7 @@ class GestionProDaoInstrumentedTest {
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
             status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency(purchaseId, 10_000L, timestamp)
 
         assertTrue(dao.registerSupplierPayment(
             purchaseId, 3_000L, timestamp, "Pago de prueba",
@@ -1126,6 +1226,7 @@ class GestionProDaoInstrumentedTest {
             paidCents = 0L, balanceCents = 10_000L, status = "open",
             createdAt = timestamp, dueAt = today.minusDays(2).toString()
         ))
+        recordDopPurchaseCurrency("supplier-reversal-purchase", 10_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             "supplier-reversal-purchase", 3_000L, timestamp, "Pago original",
             externalReference = "supplier-reversal-original", paymentMethod = "Transferencia", bankAccountId = bankAccountId
@@ -1196,6 +1297,7 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
             paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("statement-purchase", 8_000L, timestamp)
         assertTrue(dao.registerPayment(
             "statement-sale", 3_000L, timestamp, "Abono cliente", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -1548,6 +1650,7 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
             paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("bank-purchase", 20_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
@@ -1623,6 +1726,7 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 30_000L, discountCents = 0L, totalCents = 30_000L,
             paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("combined-purchase", 30_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             "combined-purchase", 5_000L, timestamp, "Abono efectivo", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -2583,12 +2687,13 @@ class GestionProDaoInstrumentedTest {
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("purchase-methods", 10_000L, timestamp)
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp), baseCurrencyCode = "DOP")
+        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId, baseCurrencyCode = "DOP")
 
         val start = timestamp.substring(0, 10)
         val end = LocalDate.parse(start).plusDays(1).toString()
@@ -2659,14 +2764,51 @@ class GestionProDaoInstrumentedTest {
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp
         ))
+        recordDopPurchaseCurrency("closing-cash-purchase", 10_000L, timestamp)
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp), baseCurrencyCode = "DOP")
+        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId, baseCurrencyCode = "DOP")
+
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            "SALE", "closing-usd-known", "USD", timestamp, 12_345L, 10_000L, "DOP", "rate-usd"
+        ))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            "SALE", "closing-usd-unknown", "USD", timestamp, null, null, null, null
+        ))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            "PURCHASE", "closing-eur-known", "EUR", timestamp, 5_000L, 4_500L, "DOP", "rate-eur"
+        ))
 
         val closing = dao.closePeriod(month, closedAt)
+
+        val currencySnapshot = dao.periodClosingCurrencyBreakdown(closing.id)
+        assertEquals(5, currencySnapshot.size)
+        val supplierPaymentCurrency = currencySnapshot.single {
+            it.currencyCode == "DOP" && it.referenceType == "SUPPLIER_PAYMENT"
+        }
+        assertEquals(2, supplierPaymentCurrency.recordCount)
+        assertEquals(2, supplierPaymentCurrency.knownAmountCount)
+        assertEquals(3_000L, supplierPaymentCurrency.originalAmountMinorUnits)
+        assertEquals(3_000L, supplierPaymentCurrency.baseAmountCents)
+        assertEquals("DOP", supplierPaymentCurrency.baseCurrencyCode)
+        val baseCurrencyExpenses = currencySnapshot.single { it.currencyCode == "DOP" && it.referenceType == "EXPENSE" }
+        assertEquals(2, baseCurrencyExpenses.recordCount)
+        assertEquals(2, baseCurrencyExpenses.knownAmountCount)
+        assertEquals(1_200L, baseCurrencyExpenses.originalAmountMinorUnits)
+        assertEquals(1_200L, baseCurrencyExpenses.baseAmountCents)
+        val usdSales = currencySnapshot.single { it.currencyCode == "USD" && it.referenceType == "SALE" }
+        assertEquals(2, usdSales.recordCount)
+        assertEquals(1, usdSales.knownAmountCount)
+        assertEquals(null, usdSales.originalAmountMinorUnits)
+        assertEquals(null, usdSales.baseAmountCents)
+        val eurPurchases = currencySnapshot.single { it.currencyCode == "EUR" && it.referenceType == "PURCHASE" }
+        assertEquals(1, eurPurchases.recordCount)
+        assertEquals(5_000L, eurPurchases.originalAmountMinorUnits)
+        assertEquals(4_500L, eurPurchases.baseAmountCents)
+        assertEquals("DOP", eurPurchases.baseCurrencyCode)
 
         // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
         // Transfers 3,000 + 2,000 + 700 must not affect the cash closing.
@@ -3149,8 +3291,11 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun customerRefundIsIncludedInTheReturnMonthCashAndSalesReports() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val saleDate = LocalDate.now().minusDays(2)
-        val returnDate = LocalDate.now().minusDays(1)
+        // Keep both events in one fixed calendar month. Using now() makes this
+        // test cross a month boundary on the first or second day of a month,
+        // which changes the report period being asserted.
+        val saleDate = LocalDate.of(2026, 6, 15)
+        val returnDate = LocalDate.of(2026, 6, 16)
         val saleTimestamp = saleDate.atTime(10, 0).toString()
         val returnTimestamp = returnDate.atTime(10, 0).toString()
         dao.createSaleWithLines(
@@ -3433,6 +3578,7 @@ class GestionProDaoInstrumentedTest {
                 unitCostCents = 5_000L, lineTotalCents = 10_000L
             ))
         )
+        recordDopPurchaseCurrency(purchaseId, 10_000L, timestamp)
         assertTrue(dao.registerSupplierPayment(
             purchaseId, 10_000L, timestamp, "Pago completo",
             paymentMethod = "Transferencia", bankAccountId = bankAccountId
@@ -4441,7 +4587,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = originalAt
-        ))
+        ), baseCurrencyCode = "DOP")
         val closing = dao.closePeriod(originalMonthKey, cancellationAt)
 
         dao.voidExpense("expense-cross-period-void", "Anulación posterior", cancellationAt)
@@ -4535,7 +4681,7 @@ class GestionProDaoInstrumentedTest {
         dao.recordExpense(ExpenseEntity(
             "cash-opening-expense", "Operativo", "Gasto efectivo", 1_000L,
             now(), "Efectivo", "", now()
-        ))
+        ), baseCurrencyCode = "DOP")
 
         var report = dao.periodReport(monthStart(), nextMonthStart())
         assertTrue(report.cashOpeningConfigured)
@@ -4581,13 +4727,656 @@ class GestionProDaoInstrumentedTest {
                     note = "",
                     createdAt = now()
                 )
-            )
+            , baseCurrencyCode = "DOP")
         }
 
         assertTrue("Un método de pago no reconocido debe rechazarse.", attempt.isFailure)
         assertTrue(dao.expensesBetween(monthStart(), nextMonthStart()).none {
             it.id == "expense-invalid-method"
         })
+    }
+
+    @Test
+    fun expenseCurrencyMetadataUsesBaseAndRejectsMismatchedBankAccount() = runBlocking {
+        val timestamp = now()
+        val usdBankId = "expense-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId,
+            bankName = "Banco USD",
+            accountName = "Cuenta extranjera",
+            currency = "USD",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        val cashExpense = ExpenseEntity(
+            id = "expense-base-currency",
+            category = "Operativo",
+            description = "Gasto en moneda base",
+            amountCents = 2_500L,
+            occurredAt = timestamp,
+            paymentMethod = "Efectivo",
+            note = "",
+            createdAt = timestamp
+        )
+        dao.recordExpense(cashExpense, baseCurrencyCode = "DOP")
+        val metadata = dao.transactionCurrency("EXPENSE", cashExpense.id)
+        assertEquals("DOP", metadata?.currencyCode)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(2_500L, metadata?.originalAmountMinorUnits)
+        assertEquals(2_500L, metadata?.baseAmountCents)
+
+        val transferExpense = cashExpense.copy(
+            id = "expense-mismatched-bank",
+            description = "No debe usar cuenta USD",
+            paymentMethod = "Transferencia"
+        )
+        val attempt = runCatching {
+            dao.recordExpense(transferExpense, usdBankId, baseCurrencyCode = "DOP")
+        }
+        assertTrue("No debe contabilizarse un gasto DOP en una cuenta USD.", attempt.isFailure)
+        assertTrue(dao.expenseById(transferExpense.id) == null)
+        assertTrue(dao.transactionCurrency("EXPENSE", transferExpense.id) == null)
+        assertTrue(dao.bankAccountMovementByReference("EXPENSE", transferExpense.id, "EXPENSE") == null)
+    }
+
+    @Test
+    fun supplierPaymentCanSettleBaseCurrencyDebtFromForeignCurrencyBankAccount() = runBlocking {
+        val timestamp = now()
+        val usdBankId = "payment-currency-mismatch-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId,
+            bankName = "Banco USD",
+            accountName = "Cuenta en dólares",
+            currency = "USD",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        val saleId = "payment-currency-mismatch-sale"
+        dao.insertSale(sale(saleId, 610_000L))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "SALE",
+            referenceId = saleId,
+            currencyCode = "USD",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = 10_000L,
+            baseAmountCents = 610_000L,
+            baseCurrencyCode = "DOP"
+        ))
+
+        val purchaseId = "payment-currency-mismatch-purchase"
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId, supplierId = null,
+            subtotalCents = 610_000L, discountCents = 0L, totalCents = 610_000L,
+            paidCents = 0L, balanceCents = 610_000L, status = "open", createdAt = timestamp
+        ))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "PURCHASE",
+            referenceId = purchaseId,
+            currencyCode = "USD",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = 10_000L,
+            baseAmountCents = 610_000L,
+            baseCurrencyCode = "DOP"
+        ))
+
+        assertTrue(runCatching {
+            dao.registerPayment(
+                saleId, 10_000L, timestamp, "Cobro en cuenta incompatible",
+                paymentMethod = "Transferencia", bankAccountId = usdBankId
+            )
+        }.isFailure)
+        val paymentRate = ExchangeRateEntity(
+            id = "supplier-payment-usd-dop-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61.00",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa de prueba",
+            createdAt = timestamp
+        )
+        val supplierResult = dao.registerSupplierPayment(
+            purchaseId, 610_000L, timestamp, "Pago desde cuenta USD",
+            paymentMethod = "Transferencia", bankAccountId = usdBankId,
+            paymentCurrencyCode = "USD", bankMovementAmountMinorUnits = 10_000L,
+            exchangeRate = paymentRate
+        )
+
+        assertTrue(dao.paymentsForSale(saleId).isEmpty())
+        assertTrue(supplierResult is PaymentValidation.Accepted)
+        assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
+        val supplierPayment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        val supplierMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPayment.id)
+        assertEquals("USD", supplierMetadata?.currencyCode)
+        assertEquals(10_000L, supplierMetadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, supplierMetadata?.baseAmountCents)
+        assertEquals("DOP", supplierMetadata?.baseCurrencyCode)
+        assertEquals(paymentRate.id, supplierMetadata?.exchangeRateId)
+        val supplierMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT", supplierPayment.id, "SUPPLIER_PAYMENT"
+        )
+        assertEquals(usdBankId, supplierMovement?.bankAccountId)
+        assertEquals(-10_000L, supplierMovement?.amountCents)
+        assertEquals(
+            null,
+            dao.bankAccountMovementByReference("SALE_PAYMENT", "payment-currency-mismatch-sale", "SALE_PAYMENT")
+        )
+        assertEquals(
+            -10_000L,
+            dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents }
+        )
+        assertTrue(dao.reverseSupplierPayment(supplierPayment.id, timestamp, "Reversión de prueba USD"))
+        val reversalMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT_REVERSAL", supplierPayment.id)
+        assertEquals("USD", reversalMetadata?.currencyCode)
+        assertEquals(10_000L, reversalMetadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, reversalMetadata?.baseAmountCents)
+        assertEquals(paymentRate.id, reversalMetadata?.exchangeRateId)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(0L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+    }
+
+    @Test
+    fun initialPurchasePaymentCanUseUsdBankAccountAndApplyDopEquivalentToPayable() = runBlocking {
+        val timestamp = now()
+        val item = product(stock = 0L).copy(
+            id = "initial-usd-payment-product",
+            sku = "INITIAL-USD-PAYMENT",
+            name = "Producto compra USD"
+        )
+        dao.createProductWithOpeningStock(item)
+        val bankId = "initial-usd-payment-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = bankId, bankName = "Banco USD", accountName = "Cuenta USD",
+            currency = "USD", active = true, createdAt = timestamp, updatedAt = timestamp
+        ))
+        val purchaseId = "initial-usd-payment-purchase"
+        val purchaseRate = ExchangeRateEntity(
+            id = "initial-usd-purchase-rate", sourceCurrency = "USD", targetCurrency = "DOP",
+            rate = "61.00", effectiveAt = timestamp.take(10),
+            source = "Tasa de prueba de compra", createdAt = timestamp
+        )
+        val paymentRate = ExchangeRateEntity(
+            id = "initial-usd-payment-rate", sourceCurrency = "USD", targetCurrency = "DOP",
+            rate = "61.00", effectiveAt = timestamp.take(10),
+            source = "Tasa de prueba del abono", createdAt = timestamp
+        )
+        dao.createPurchaseWithInitialPayment(
+            purchase = PurchaseEntity(
+                id = purchaseId, supplierId = null,
+                subtotalCents = 1_220_000L, discountCents = 0L, totalCents = 1_220_000L,
+                paidCents = 0L, balanceCents = 1_220_000L, status = "open",
+                createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+            ),
+            lines = listOf(PurchaseLineEntity(
+                id = "initial-usd-payment-line", purchaseId = purchaseId,
+                productId = item.id, description = item.name,
+                quantityMilliUnits = 1_000L, unitCostCents = 1_220_000L,
+                lineTotalCents = 1_220_000L
+            )),
+            initialPaymentCents = 610_000L,
+            paidAt = timestamp,
+            paymentMethod = "Transferencia",
+            bankAccountId = bankId,
+            currencyCode = "USD",
+            exchangeRate = purchaseRate,
+            originalAmountMinorUnits = 20_000L,
+            baseCurrencyCode = "DOP",
+            initialPaymentCurrencyCode = "USD",
+            initialPaymentBankAmountMinorUnits = 10_000L,
+            initialPaymentExchangeRate = paymentRate
+        )
+        val saved = dao.findPurchase(purchaseId)!!
+        assertEquals(610_000L, saved.paidCents)
+        assertEquals(610_000L, saved.balanceCents)
+        val payment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        assertEquals(610_000L, payment.amountCents)
+        val metadata = dao.transactionCurrency("SUPPLIER_PAYMENT", payment.id)
+        assertEquals("USD", metadata?.currencyCode)
+        assertEquals(10_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals(paymentRate.id, metadata?.exchangeRateId)
+        val movement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT", payment.id, "SUPPLIER_PAYMENT"
+        )
+        assertEquals(bankId, movement?.bankAccountId)
+        assertEquals(-10_000L, movement?.amountCents)
+        assertEquals(
+            -10_000L,
+            dao.bankAccountMovementsBefore(bankId, "9999-12-31T23:59:59").sumOf { it.amountCents }
+        )
+    }
+
+    @Test
+    fun usdPurchaseDopInitialPaymentUsdSettlementAndDopSaleKeepLedgersSeparated() = runBlocking {
+        val timestamp = now()
+        val productId = "end-to-end-usd-purchase-product"
+        val item = product(stock = 0L).copy(
+            id = productId,
+            sku = "E2E-USD-PURCHASE",
+            name = "Producto comprado en USD"
+        )
+        dao.createProductWithOpeningStock(item)
+
+        val dopBankId = "end-to-end-dop-bank"
+        val usdBankId = "end-to-end-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = dopBankId, bankName = "Banco DOP", accountName = "Cuenta pesos",
+            currency = "DOP", active = true, createdAt = timestamp, updatedAt = timestamp
+        ))
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId, bankName = "Banco USD", accountName = "Cuenta dólares",
+            currency = "USD", active = true, createdAt = timestamp, updatedAt = timestamp
+        ))
+
+        val purchaseId = "end-to-end-usd-purchase"
+        val purchaseRate = ExchangeRateEntity(
+            id = "end-to-end-purchase-usd-dop-rate", sourceCurrency = "USD",
+            targetCurrency = "DOP", rate = "61.00", effectiveAt = timestamp.take(10),
+            source = "Tasa confirmada de compra", createdAt = timestamp
+        )
+        dao.createPurchaseWithInitialPayment(
+            purchase = PurchaseEntity(
+                id = purchaseId, supplierId = null,
+                subtotalCents = 610_000L, discountCents = 0L, totalCents = 610_000L,
+                paidCents = 0L, balanceCents = 610_000L, status = "open",
+                createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+            ),
+            lines = listOf(PurchaseLineEntity(
+                id = "end-to-end-usd-purchase-line", purchaseId = purchaseId,
+                productId = productId, description = item.name,
+                quantityMilliUnits = 1_000L, unitCostCents = 610_000L,
+                lineTotalCents = 610_000L
+            )),
+            initialPaymentCents = 305_000L,
+            paidAt = timestamp,
+            paymentMethod = "Transferencia",
+            bankAccountId = dopBankId,
+            currencyCode = "USD",
+            exchangeRate = purchaseRate,
+            originalAmountMinorUnits = 10_000L,
+            baseCurrencyCode = "DOP",
+            initialPaymentCurrencyCode = "DOP",
+            initialPaymentBankAmountMinorUnits = 305_000L
+        )
+
+        val afterPurchase = dao.findProduct(productId)!!
+        assertEquals(1_000L, afterPurchase.stockMilliUnits)
+        assertEquals(610_000L, afterPurchase.costCents)
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.balanceCents)
+        assertEquals(-305_000L, dao.bankAccountMovementsBefore(dopBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+        val purchaseMetadata = dao.transactionCurrency("PURCHASE", purchaseId)
+        assertEquals("USD", purchaseMetadata?.currencyCode)
+        assertEquals(10_000L, purchaseMetadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, purchaseMetadata?.baseAmountCents)
+        assertEquals("DOP", purchaseMetadata?.baseCurrencyCode)
+        assertEquals(purchaseRate.id, purchaseMetadata?.exchangeRateId)
+        val initialPayment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        val initialPaymentMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT", initialPayment.id)
+        assertEquals("DOP", initialPaymentMetadata?.currencyCode)
+        assertEquals(305_000L, initialPaymentMetadata?.originalAmountMinorUnits)
+        assertEquals(305_000L, initialPaymentMetadata?.baseAmountCents)
+        assertEquals("DOP", initialPaymentMetadata?.baseCurrencyCode)
+
+        val supplierPaymentRate = ExchangeRateEntity(
+            id = "end-to-end-supplier-payment-usd-dop-rate", sourceCurrency = "USD",
+            targetCurrency = "DOP", rate = "61.00", effectiveAt = timestamp.take(10),
+            source = "Tasa confirmada de pago", createdAt = timestamp
+        )
+        val paymentResult = dao.registerSupplierPayment(
+            purchaseId, 305_000L, timestamp, "Saldo pagado desde cuenta USD",
+            externalReference = "end-to-end-supplier-payment",
+            paymentMethod = "Transferencia", bankAccountId = usdBankId,
+            paymentCurrencyCode = "USD", bankMovementAmountMinorUnits = 5_000L,
+            exchangeRate = supplierPaymentRate
+        )
+        assertTrue(paymentResult is PaymentValidation.Accepted)
+        assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.balanceCents)
+        assertEquals(-5_000L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+        val supplierPayment = dao.supplierPaymentsForPurchase(purchaseId).single {
+            it.externalReference == "end-to-end-supplier-payment"
+        }
+        val supplierPaymentMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPayment.id)
+        assertEquals("USD", supplierPaymentMetadata?.currencyCode)
+        assertEquals(5_000L, supplierPaymentMetadata?.originalAmountMinorUnits)
+        assertEquals(305_000L, supplierPaymentMetadata?.baseAmountCents)
+        assertEquals("DOP", supplierPaymentMetadata?.baseCurrencyCode)
+        assertEquals(supplierPaymentRate.id, supplierPaymentMetadata?.exchangeRateId)
+
+        val saleId = "end-to-end-dop-sale"
+        val saleTotal = 1_000_000L
+        val sale = sale(saleId, saleTotal)
+        val saleLine = SaleLineEntity(
+            id = "end-to-end-dop-sale-line", saleId = saleId,
+            productId = productId, description = item.name,
+            quantityMilliUnits = 1_000L, unitPriceCents = saleTotal,
+            lineTotalCents = saleTotal, unitCostCents = 0L, costSnapshotKnown = false
+        )
+        assertTrue(dao.createSaleWithInitialPaymentIdempotent(
+            idempotencyKey = saleId,
+            sale = sale,
+            lines = listOf(saleLine),
+            initialPaymentCents = saleTotal,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo",
+            currencyCode = "DOP"
+        ))
+
+        val soldProduct = dao.findProduct(productId)!!
+        assertEquals(0L, soldProduct.stockMilliUnits)
+        val savedSaleLine = dao.saleLinesForSale(saleId).single()
+        assertEquals(610_000L, savedSaleLine.unitCostCents)
+        assertTrue(savedSaleLine.costSnapshotKnown)
+        val saleCurrency = dao.transactionCurrency("SALE", saleId)
+        assertEquals("DOP", saleCurrency?.currencyCode)
+        assertEquals(saleTotal, saleCurrency?.originalAmountMinorUnits)
+        assertEquals(saleTotal, saleCurrency?.baseAmountCents)
+        assertEquals("DOP", saleCurrency?.baseCurrencyCode)
+
+        val period = dao.periodReport(
+            LocalDate.now().toString(),
+            LocalDate.now().plusDays(1).toString()
+        )
+        assertEquals(saleTotal, period.salesCents)
+        assertEquals(610_000L, period.purchasesCents)
+        assertEquals(610_000L, period.supplierPaymentsCents)
+
+        assertTrue(dao.reverseSupplierPayment(supplierPayment.id, timestamp, "Reversión del escenario integral"))
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.balanceCents)
+        assertEquals(0L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+        val reversalMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT_REVERSAL", supplierPayment.id)
+        assertEquals("USD", reversalMetadata?.currencyCode)
+        assertEquals(5_000L, reversalMetadata?.originalAmountMinorUnits)
+        assertEquals(305_000L, reversalMetadata?.baseAmountCents)
+        assertEquals("DOP", reversalMetadata?.baseCurrencyCode)
+        assertEquals(supplierPaymentRate.id, reversalMetadata?.exchangeRateId)
+    }
+
+    @Test
+    fun purchaseConversionRejectsDifferenceBeyondPerLineRoundingToleranceAndRollsBack() = runBlocking {
+        val timestamp = now()
+        val productId = "purchase-rounding-boundary-product"
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(
+            id = productId,
+            sku = "PURCHASE-ROUNDING-BOUNDARY",
+            name = "Producto límite de redondeo"
+        ))
+        val purchaseId = "purchase-rounding-boundary"
+        val attempt = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase = PurchaseEntity(
+                    id = purchaseId, supplierId = null,
+                    subtotalCents = 610_004L, discountCents = 0L, totalCents = 610_004L,
+                    paidCents = 0L, balanceCents = 610_004L, status = "open",
+                    createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+                ),
+                lines = listOf(PurchaseLineEntity(
+                    id = "purchase-rounding-boundary-line", purchaseId = purchaseId,
+                    productId = productId, description = "Producto límite de redondeo",
+                    quantityMilliUnits = 1_000L, unitCostCents = 610_004L,
+                    lineTotalCents = 610_004L
+                )),
+                initialPaymentCents = 0L,
+                paidAt = timestamp,
+                currencyCode = "USD",
+                exchangeRate = ExchangeRateEntity(
+                    id = "purchase-rounding-boundary-rate",
+                    sourceCurrency = "USD", targetCurrency = "DOP",
+                    rate = "61.00", effectiveAt = timestamp.take(10),
+                    source = "Tasa explícita de prueba", createdAt = timestamp
+                ),
+                originalAmountMinorUnits = 10_000L,
+                baseCurrencyCode = "DOP"
+            )
+        }
+
+        assertTrue("Una diferencia superior al límite documentado de redondeo por línea debe rechazarse.", attempt.isFailure)
+        assertEquals(null, dao.findPurchase(purchaseId))
+        assertEquals(0L, dao.findProduct(productId)?.stockMilliUnits)
+        assertEquals(null, dao.transactionCurrency("PURCHASE", purchaseId))
+    }
+
+    @Test
+    fun usdPurchaseCanBeSettledLaterFromDopBankAccountWithoutImplicitConversion() = runBlocking {
+        val timestamp = now()
+        val productId = "usd-purchase-later-dop-payment-product"
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(
+            id = productId,
+            sku = "USD-PURCHASE-DOP-PAYMENT",
+            name = "Producto compra USD pago DOP"
+        ))
+        val bankId = createTestBankAccount("usd-purchase-later-dop-bank", timestamp)
+        val purchaseId = "usd-purchase-later-dop-payment"
+        val purchaseRate = ExchangeRateEntity(
+            id = "usd-purchase-later-dop-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61.00",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa explícita de compra",
+            createdAt = timestamp
+        )
+        dao.createPurchaseWithInitialPayment(
+            purchase = PurchaseEntity(
+                id = purchaseId, supplierId = null,
+                subtotalCents = 610_000L, discountCents = 0L, totalCents = 610_000L,
+                paidCents = 0L, balanceCents = 610_000L, status = "open",
+                createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+            ),
+            lines = listOf(PurchaseLineEntity(
+                id = "usd-purchase-later-dop-line", purchaseId = purchaseId,
+                productId = productId, description = "Producto compra USD pago DOP",
+                quantityMilliUnits = 1_000L, unitCostCents = 610_000L,
+                lineTotalCents = 610_000L
+            )),
+            initialPaymentCents = 0L,
+            paidAt = timestamp,
+            currencyCode = "USD",
+            exchangeRate = purchaseRate,
+            originalAmountMinorUnits = 10_000L,
+            baseCurrencyCode = "DOP"
+        )
+
+        val result = dao.registerSupplierPayment(
+            purchaseId = purchaseId,
+            amountCents = 610_000L,
+            paidAt = timestamp,
+            note = "Liquidación desde cuenta DOP",
+            externalReference = "usd-purchase-later-dop-bank-payment",
+            paymentMethod = "Transferencia",
+            bankAccountId = bankId,
+            paymentCurrencyCode = "DOP",
+            bankMovementAmountMinorUnits = 610_000L
+        )
+
+        assertTrue(result is PaymentValidation.Accepted)
+        assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.balanceCents)
+        val payment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        val metadata = dao.transactionCurrency("SUPPLIER_PAYMENT", payment.id)
+        assertEquals("DOP", metadata?.currencyCode)
+        assertEquals(610_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(null, metadata?.exchangeRateId)
+        assertEquals(-610_000L, dao.bankAccountMovementsBefore(bankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+    }
+
+    @Test
+    fun historicalPurchaseWithoutCurrencyMetadataCannotDebitAnUnverifiedBankAccount() = runBlocking {
+        val timestamp = now()
+        val purchaseId = "historical-purchase-without-currency-metadata"
+        val usdBankId = "historical-purchase-unverified-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId,
+            bankName = "Banco USD",
+            accountName = "Cuenta sin moneda demostrable",
+            currency = "USD",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId,
+            supplierId = null,
+            subtotalCents = 100_000L,
+            discountCents = 0L,
+            totalCents = 100_000L,
+            paidCents = 0L,
+            balanceCents = 100_000L,
+            status = "open",
+            createdAt = timestamp
+        ))
+
+        val attempt = runCatching {
+            dao.registerSupplierPayment(
+                purchaseId = purchaseId,
+                amountCents = 25_000L,
+                paidAt = timestamp,
+                note = "Pago histórico sin moneda demostrable",
+                externalReference = "historical-purchase-unverified-bank-payment",
+                paymentMethod = "Transferencia",
+                bankAccountId = usdBankId
+            )
+        }
+
+        assertTrue("No se debe debitar una cuenta bancaria si la compra histórica no conserva metadata monetaria.", attempt.isFailure)
+        assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
+        assertTrue(dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").isEmpty())
+        assertEquals(0L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(100_000L, dao.findPurchase(purchaseId)?.balanceCents)
+    }
+
+    @Test
+    fun subsequentSalePaymentPersistsCompleteBaseCurrencyMetadata() = runBlocking {
+        val timestamp = now()
+        val saleId = "sale-payment-complete-currency-metadata"
+        dao.insertSale(sale(saleId, 610_000L))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "SALE",
+            referenceId = saleId,
+            currencyCode = "USD",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = 10_000L,
+            baseAmountCents = 610_000L,
+            baseCurrencyCode = "DOP"
+        ))
+
+        val result = dao.registerPayment(
+            saleId, 25_000L, timestamp, "Abono parcial",
+            paymentMethod = "Efectivo"
+        )
+
+        assertTrue(result is PaymentValidation.Accepted)
+        val payment = dao.paymentsForSale(saleId).single()
+        val metadata = dao.transactionCurrency("SALE_PAYMENT", payment.id)
+        assertEquals("DOP", metadata?.currencyCode)
+        assertEquals(25_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(25_000L, metadata?.baseAmountCents)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+    }
+
+    @Test
+    fun foreignCurrencyExpensePersistsOriginalRateAndBaseLedgerAmount() = runBlocking {
+        val timestamp = now()
+        val rate = ExchangeRateEntity(
+            id = "expense-usd-dop-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa registrada manualmente",
+            createdAt = timestamp
+        )
+        val expense = ExpenseEntity(
+            id = "expense-usd-original",
+            category = "Operativo",
+            description = "Servicio contratado en dólares",
+            amountCents = 610_000L,
+            occurredAt = timestamp,
+            paymentMethod = "Efectivo",
+            note = "US$100 convertidos a DOP",
+            createdAt = timestamp
+        )
+
+        dao.recordExpense(
+            expense,
+            baseCurrencyCode = "DOP",
+            transactionCurrencyCode = "USD",
+            exchangeRate = rate,
+            originalAmountMinorUnits = 10_000L
+        )
+
+        val metadata = dao.transactionCurrency("EXPENSE", expense.id)
+        assertEquals("USD", metadata?.currencyCode)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(10_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals(rate.id, metadata?.exchangeRateId)
+        assertEquals(rate, dao.exchangeRateById(rate.id))
+        assertEquals(610_000L, dao.expenseById(expense.id)?.amountCents)
+        assertEquals(
+            610_000L,
+            dao.periodReport(timestamp.take(10), LocalDate.parse(timestamp.take(10)).plusDays(1).toString()).expensesCents
+        )
+    }
+
+    @Test
+    fun voidForeignCurrencyExpenseReversesBaseLedgerAndPreservesCurrencyMetadata() = runBlocking {
+        val timestamp = now()
+        val voidedAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
+        val bankAccountId = createTestBankAccount("foreign-expense-reversal-bank", timestamp)
+        val rate = ExchangeRateEntity(
+            id = "foreign-expense-reversal-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa registrada manualmente",
+            createdAt = timestamp
+        )
+        val expense = ExpenseEntity(
+            id = "foreign-expense-reversal",
+            category = "Operativo",
+            description = "Servicio pagado en dólares",
+            amountCents = 610_000L,
+            occurredAt = timestamp,
+            paymentMethod = "Transferencia",
+            note = "US$100 convertidos a DOP",
+            createdAt = timestamp
+        )
+
+        dao.recordExpense(
+            expense,
+            bankAccountId = bankAccountId,
+            baseCurrencyCode = "DOP",
+            transactionCurrencyCode = "USD",
+            exchangeRate = rate,
+            originalAmountMinorUnits = 10_000L
+        )
+
+        val originalMovement = dao.bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+        assertEquals(-610_000L, originalMovement?.amountCents)
+        assertEquals(bankAccountId, originalMovement?.bankAccountId)
+
+        dao.voidExpense(expense.id, "Anulación de prueba", voidedAt)
+
+        val reversal = dao.bankAccountMovementByReference("EXPENSE_REVERSAL", expense.id, "EXPENSE_REVERSAL")
+        assertEquals(610_000L, reversal?.amountCents)
+        assertEquals(bankAccountId, reversal?.bankAccountId)
+        assertEquals(originalMovement?.id, reversal?.reversalOfMovementId)
+        val metadata = dao.transactionCurrency("EXPENSE", expense.id)
+        assertEquals("USD", metadata?.currencyCode)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(10_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals(rate.id, metadata?.exchangeRateId)
+        assertEquals(voidedAt, dao.expenseById(expense.id)?.voidedAt)
     }
 
     @Test
@@ -4607,7 +5396,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = occurredAt
-        ))
+        ), baseCurrencyCode = "DOP")
         dao.voidExpense("void-cash-expense", "Registro incorrecto", voidedAt)
 
         val report = dao.periodReport(monthStart(), nextMonthStart())
@@ -4637,7 +5426,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = originalAt
-        ))
+        ), baseCurrencyCode = "DOP")
 
         assertTrue(runCatching {
             dao.voidExpense(
@@ -4665,7 +5454,7 @@ class GestionProDaoInstrumentedTest {
             paymentMethod = "Efectivo",
             note = "",
             createdAt = timestamp
-        ))
+        ), baseCurrencyCode = "DOP")
 
         dao.voidExpense("expense-1", "Registro duplicado", timestamp)
 
@@ -4945,7 +5734,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(39, cursor.getInt(0))
+                assertEquals(43, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -5035,7 +5824,7 @@ class GestionProDaoInstrumentedTest {
                 paymentMethod = "Efectivo",
                 note = "",
                 createdAt = now()
-            ))
+            ), baseCurrencyCode = "DOP")
         }
 
         assertTrue(attempt.isFailure)
@@ -5185,7 +5974,7 @@ class GestionProDaoInstrumentedTest {
                 paymentMethod = "Efectivo",
                 note = "",
                 createdAt = now()
-            ))
+            ), baseCurrencyCode = "DOP")
         }
 
         assertTrue("No debe aceptarse una fecha inválida para un cobro.", invalidPayment.isFailure)
@@ -6888,8 +7677,8 @@ class GestionProDaoInstrumentedTest {
         dao.recordCashOpeningBalance(cashOpening)
         dao.recordBankOpeningBalance(bankOpening)
         dao.recordBankOpeningBalance(bankOpening)
-        dao.recordExpense(expense)
-        dao.recordExpense(expense)
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
 
         assertEquals(1, dao.cashOpeningBalanceOperationCount(cashOpening.id))
         assertEquals(1, dao.bankOpeningBalanceOperationCount(bankOpening.id))
@@ -7002,13 +7791,13 @@ class GestionProDaoInstrumentedTest {
             amountCents = 1_500L, occurredAt = timestamp, paymentMethod = "Efectivo",
             note = "Ruta", createdAt = timestamp
         )
-        dao.recordExpense(expense)
-        dao.recordExpense(expense)
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
+        dao.recordExpense(expense, baseCurrencyCode = "DOP")
         assertEquals(1, dao.expensesBetween(
             businessDate + "T00:00:00", LocalDate.now().plusDays(1).toString() + "T00:00:00"
         ).count { it.id == expense.id })
         assertTrue(runCatching {
-            dao.recordExpense(expense.copy(amountCents = 1_600L))
+            dao.recordExpense(expense.copy(amountCents = 1_600L), baseCurrencyCode = "DOP")
         }.isFailure)
 
         dao.createProductWithOpeningStock(product(stock = 5_000L).copy(updatedAt = timestamp))

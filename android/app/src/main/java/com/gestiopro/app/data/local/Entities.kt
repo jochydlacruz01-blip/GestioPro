@@ -406,6 +406,32 @@ data class PeriodClosingEntity(
 )
 
 
+/** Immutable per-currency snapshot captured atomically when a monthly period is closed. */
+@Entity(
+    tableName = "period_closing_currency_breakdowns",
+    primaryKeys = ["closingId", "currencyCode", "referenceType"],
+    foreignKeys = [ForeignKey(
+        entity = PeriodClosingEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["closingId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("currencyCode"), Index("referenceType")]
+)
+data class PeriodClosingCurrencyBreakdownEntity(
+    val closingId: String,
+    val currencyCode: String,
+    val referenceType: String,
+    val recordCount: Int,
+    val knownAmountCount: Int,
+    /** Null unless every record in this group has a known original amount. */
+    val originalAmountMinorUnits: Long?,
+    /** Null unless every record has a known base amount and one common base currency. */
+    val baseAmountCents: Long?,
+    val baseCurrencyCode: String?
+)
+
+
 @Entity(tableName = "cash_opening_balances", indices = [Index(value = ["businessDate", "createdAt"])])
 data class CashOpeningBalanceEntity(
     @PrimaryKey val id: String,
@@ -772,3 +798,77 @@ data class ModuleFeatureSettingsEntity(
     @ColumnInfo(defaultValue = "'BOTH'") val agendaMode: String = "BOTH",
     val updatedAt: String
 )
+
+
+/**
+ * Immutable, auditable exchange-rate snapshot. The decimal is stored as TEXT
+ * so SQLite never converts it through binary floating point.
+ */
+@Entity(
+    tableName = "exchange_rates",
+    indices = [Index(value = ["sourceCurrency", "targetCurrency", "effectiveAt"])]
+)
+data class ExchangeRateEntity(
+    @PrimaryKey val id: String,
+    val sourceCurrency: String,
+    val targetCurrency: String,
+    /** Exact decimal text, never REAL/Double. */
+    val rate: String,
+    val effectiveAt: String,
+    val source: String,
+    val createdAt: String
+) {
+    init {
+        com.gestiopro.app.domain.ExchangeRate.fromDecimal(
+            sourceCurrency, targetCurrency, rate, effectiveAt, source
+        )
+        require(id.isNotBlank()) { "El identificador de la tasa es obligatorio." }
+        require(createdAt.isNotBlank()) { "La fecha de registro de la tasa es obligatoria." }
+    }
+
+    fun toDomain() = com.gestiopro.app.domain.ExchangeRate.fromDecimal(
+        sourceCurrency, targetCurrency, rate, effectiveAt, source
+    )
+}
+
+/**
+ * Currency assigned when a new business operation is confirmed.
+ * No foreign key is intentional: referenceType/referenceId spans several
+ * immutable business ledgers and legacy rows remain unassigned.
+ */
+@Entity(
+    tableName = "transaction_currency_metadata",
+    primaryKeys = ["referenceType", "referenceId"],
+    indices = [Index(value = ["currencyCode"])]
+)
+data class TransactionCurrencyEntity(
+    val referenceType: String,
+    val referenceId: String,
+    val currencyCode: String,
+    val recordedAt: String,
+    /** Original transaction amount in the operation currency's ISO minor units. */
+    val originalAmountMinorUnits: Long? = null,
+    /** Amount posted to the legacy business ledger, expressed in base-currency cents. */
+    val baseAmountCents: Long? = null,
+    /** Business/reporting currency used by the ledger at confirmation time. */
+    val baseCurrencyCode: String? = null,
+    /** Immutable exchange-rate observation used for this transaction, when currencies differ. */
+    val exchangeRateId: String? = null
+) {
+    init {
+        require(referenceType.isNotBlank()) { "El tipo de operación es obligatorio." }
+        require(referenceId.isNotBlank()) { "La referencia de operación es obligatoria." }
+        require(com.gestiopro.app.domain.Money.isSupportedCurrency(currencyCode)) {
+            "Código de moneda ISO 4217 no soportado."
+        }
+        require(recordedAt.isNotBlank()) { "La fecha de asignación de moneda es obligatoria." }
+        require(originalAmountMinorUnits == null || originalAmountMinorUnits >= 0L) { "El importe original no puede ser negativo." }
+        require(baseAmountCents == null || baseAmountCents >= 0L) { "El equivalente en moneda base no puede ser negativo." }
+        require(baseCurrencyCode == null || com.gestiopro.app.domain.Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
+            "La moneda base debe usar dos decimales mientras el libro contable opere en centavos."
+        }
+        require((exchangeRateId == null) || (originalAmountMinorUnits != null && baseAmountCents != null && baseCurrencyCode != null)) {
+            "Una operación convertida debe conservar sus importes original y equivalente."
+        }
+    }
+}

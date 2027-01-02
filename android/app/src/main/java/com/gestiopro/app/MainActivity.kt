@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -64,6 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.*
 import com.gestiopro.app.domain.SalesForecast
+import com.gestiopro.app.domain.Money
+import com.gestiopro.app.domain.CurrencyAmount
+import com.gestiopro.app.domain.ExchangeRate
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
 import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateInventoryHealth
@@ -85,6 +89,7 @@ import java.time.LocalDateTime
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
+import java.util.Currency
 import java.util.UUID
 
 private val Navy = Color(0xFF030817)
@@ -292,7 +297,9 @@ private data class DashboardLoad(
     val productDemand: List<ProductDemand>,
     val report: PeriodReport,
     val profit: PeriodProfit,
+    val currencyMetadata: List<TransactionCurrencyEntity>,
     val previousClosing: PeriodClosingEntity?,
+    val previousClosingCurrencyBreakdown: List<PeriodClosingCurrencyBreakdownEntity>,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
     val recentActivities: List<ReportTransactionRow>,
@@ -316,9 +323,11 @@ private fun GestionProApp(
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
+    var reportCurrencyMetadata by remember { mutableStateOf(emptyList<TransactionCurrencyEntity>()) }
     var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
     var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
+    var previousClosingCurrencyBreakdown by remember { mutableStateOf(emptyList<PeriodClosingCurrencyBreakdownEntity>()) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
@@ -372,6 +381,8 @@ private fun GestionProApp(
     var purchasesTotal by remember { mutableIntStateOf(0) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var voidedExpenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
+    var expenseCurrencyMetadata by remember { mutableStateOf(emptyMap<String, TransactionCurrencyEntity>()) }
+    var expenseExchangeRates by remember { mutableStateOf(emptyMap<String, ExchangeRateEntity>()) }
     var expenseToVoid by remember { mutableStateOf<ExpenseEntity?>(null) }
     var expenseVoidReason by remember { mutableStateOf("") }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
@@ -631,6 +642,15 @@ catch (error: Exception) {
                                 // Summary, profit and every detail page share one SQLite read snapshot.
                                 val freshReport = dao.periodReport(startDate, endDate)
                                 val freshProfit = dao.periodProfit(startDate, endDate)
+                                val currencyMetadata = dao.transactionCurrencyMetadataBetween(
+                                    startDate + "T00:00:00", endDate + "T00:00:00"
+                                )
+                                val closingMonth = closedMonthForReportRange(selectedStartDate, selectedEndDate)
+                                val closingCurrencySnapshot = closingMonth?.let { month ->
+                                    dao.periodClosingForMonth(month)?.let { closing ->
+                                        dao.periodClosingCurrencyBreakdown(closing.id)
+                                    }
+                                }
                                 context.contentResolver.openOutputStream(uri)?.use { output ->
                                     writePeriodReportPdf(
                                         outputStream = output,
@@ -640,6 +660,8 @@ catch (error: Exception) {
                                         profit = freshProfit,
                                         currencyCode = BusinessCurrency.code,
                                         money = { cents -> money(cents) },
+                                        currencyMetadata = currencyMetadata,
+                                        closingCurrencySnapshot = closingCurrencySnapshot,
                                         transactionPage = { pageSize, offset ->
                                             dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
                                         }
@@ -679,8 +701,17 @@ catch (error: Exception) {
                                 // Summary, profit and every detail page share one SQLite read snapshot.
                                 val freshReport = dao.periodReport(start, end)
                                 val freshProfit = dao.periodProfit(start, end)
+                                val currencyMetadata = dao.transactionCurrencyMetadataBetween(
+                                    start + "T00:00:00", end + "T00:00:00"
+                                )
+                                val closingMonth = closedMonthForReportRange(selectedStartDate, selectedEndDate)
+                                val closingCurrencySnapshot = closingMonth?.let { month ->
+                                    dao.periodClosingForMonth(month)?.let { closing ->
+                                        dao.periodClosingCurrencyBreakdown(closing.id)
+                                    }
+                                }
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code, currencyMetadata, closingCurrencySnapshot))
                                     var offset = 0
                                     var headerWritten = false
                                     while (true) {
@@ -844,6 +875,7 @@ catch (error: Exception) {
         // Never leave figures from the previous period visible while the new range loads.
         report = null
         profit = null
+        reportCurrencyMetadata = emptyList()
         cashTransactions = emptyList()
         bankTransactions = emptyList()
         inventoryReportRows = emptyList()
@@ -883,7 +915,11 @@ catch (error: Exception) {
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
                     report = dao.periodReport(reportStart, reportEnd),
                     profit = dao.periodProfit(reportStart, reportEnd),
+                    currencyMetadata = dao.transactionCurrencyMetadataBetween(
+                        reportStart + "T00:00:00", reportEnd + "T00:00:00"
+                    ),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
+                    previousClosingCurrencyBreakdown = dao.periodClosingForMonth(previousMonth)?.let { dao.periodClosingCurrencyBreakdown(it.id) } ?: emptyList(),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
                     recentActivities = dao.recentBusinessActivities(10),
@@ -899,12 +935,23 @@ catch (error: Exception) {
             purchases = loaded.purchases
             expenses = loaded.expenses
             voidedExpenses = withContext(Dispatchers.IO) { dao.voidedExpensesBetween(monthStart, nextMonth) }
+            val expenseIds = (loaded.expenses + voidedExpenses).map { it.id }.distinct()
+            val currencyHistory = if (expenseIds.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+                dao.expenseCurrencyMetadata(expenseIds)
+            }
+            expenseCurrencyMetadata = currencyHistory.associateBy { it.referenceId }
+            val rateIds = currencyHistory.mapNotNull { it.exchangeRateId }.distinct()
+            expenseExchangeRates = if (rateIds.isEmpty()) emptyMap() else withContext(Dispatchers.IO) {
+                dao.exchangeRatesByIds(rateIds).associateBy { it.id }
+            }
             receivables = loaded.receivables
             payables = loaded.payables
             productDemand = loaded.productDemand
             report = loaded.report
             profit = loaded.profit
+            reportCurrencyMetadata = loaded.currencyMetadata
             previousClosing = loaded.previousClosing
+            previousClosingCurrencyBreakdown = loaded.previousClosingCurrencyBreakdown
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
             recentActivities = loaded.recentActivities
@@ -2684,7 +2731,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId, transactionCurrencyCode, exchangeRateText, originalAmountMinorUnits, initialPaymentCurrencyCode, initialPaymentOriginalAmountMinorUnits, initialPaymentRateText ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2723,7 +2770,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         paidAt = now,
                                         paymentMethod = paymentMethod,
                                         serviceLines = serviceLines,
-                                         bankAccountId = bankAccountId
+                                        bankAccountId = bankAccountId,
+                                        currencyCode = businessProfile.currencyCode
                                     )
                                 }
                                 message = "Venta registrada; productos descontados y servicios incluidos."
@@ -2836,7 +2884,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             }
                         }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId, transactionCurrencyCode, exchangeRateText, originalAmountMinorUnits, initialPaymentCurrencyCode, initialPaymentOriginalAmountMinorUnits, initialPaymentRateText ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2847,7 +2895,38 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
                                 }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId) }
+                                val purchaseRate = if (transactionCurrencyCode != businessProfile.currencyCode) {
+                                    ExchangeRateEntity(
+                                        id = UUID.randomUUID().toString(),
+                                        sourceCurrency = transactionCurrencyCode,
+                                        targetCurrency = businessProfile.currencyCode,
+                                        rate = exchangeRateText ?: throw IllegalArgumentException("Falta la tasa de cambio."),
+                                        effectiveAt = LocalDate.now().toString(),
+                                        source = "Tasa indicada al registrar la compra",
+                                        createdAt = now
+                                    )
+                                } else null
+                                val initialPaymentRate = if (initialPaymentCurrencyCode != businessProfile.currencyCode && cents(initialPayment) > 0L) {
+                                    ExchangeRateEntity(
+                                        id = "purchase-initial-payment-rate:$id",
+                                        sourceCurrency = initialPaymentCurrencyCode,
+                                        targetCurrency = businessProfile.currencyCode,
+                                        rate = initialPaymentRateText ?: throw IllegalArgumentException("Falta la tasa del abono inicial."),
+                                        effectiveAt = LocalDate.now().toString(),
+                                        source = "Tasa indicada al registrar el abono inicial",
+                                        createdAt = now
+                                    )
+                                } else null
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().createPurchaseWithInitialPayment(
+                                        purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId,
+                                        transactionCurrencyCode, purchaseRate, originalAmountMinorUnits,
+                                        businessProfile.currencyCode,
+                                        initialPaymentCurrencyCode.takeIf { cents(initialPayment) > 0L },
+                                        initialPaymentOriginalAmountMinorUnits.takeIf { cents(initialPayment) > 0L },
+                                        initialPaymentRate
+                                    )
+                                }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -3410,14 +3489,41 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            SupplierPaymentEditor(payables, suppliers, bankAccounts) { purchaseId, amount, note, method, operationKey, bankAccountId ->
+                            SupplierPaymentEditor(payables, suppliers, bankAccounts) { purchaseId, baseAmountCents, note, method, operationKey, bankAccountId, paymentCurrencyCode, bankAmountMinorUnits, rateText ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
+                                    val now = LocalDateTime.now().toString()
+                                    val purchaseCurrencyMetadata = dao.transactionCurrency("PURCHASE", purchaseId)
+                                    if (purchaseCurrencyMetadata == null) {
+                                        require(paymentCurrencyCode == businessProfile.currencyCode &&
+                                            bankAmountMinorUnits == baseAmountCents) {
+                                            "Las compras históricas sin moneda demostrable solo admiten pagos en la moneda base."
+                                        }
+                                    }
+                                    val paymentRate = if (purchaseCurrencyMetadata == null || paymentCurrencyCode == businessProfile.currencyCode) null else {
+                                        val rate = ExchangeRate.fromDecimal(
+                                            paymentCurrencyCode, businessProfile.currencyCode,
+                                            rateText ?: throw IllegalArgumentException("Indica la tasa aplicada al pago."),
+                                            now.take(10), "Tasa indicada al registrar el pago al proveedor"
+                                        )
+                                        ExchangeRateEntity(
+                                            id = "supplier-payment-exchange-rate:$operationKey",
+                                            sourceCurrency = rate.sourceCurrency,
+                                            targetCurrency = rate.targetCurrency,
+                                            rate = rate.rate.toPlainString(),
+                                            effectiveAt = rate.effectiveAt,
+                                            source = rate.source,
+                                            createdAt = now
+                                        )
+                                    }
                                     try {
                                         dao.registerSupplierPayment(
-                                            purchaseId, cents(amount), LocalDateTime.now().toString(), note,
+                                            purchaseId, baseAmountCents, now, note,
                                             externalReference = operationKey, paymentMethod = method,
-                                            bankAccountId = bankAccountId
+                                            bankAccountId = bankAccountId,
+                                            paymentCurrencyCode = paymentCurrencyCode.takeIf { purchaseCurrencyMetadata != null },
+                                            bankMovementAmountMinorUnits = bankAmountMinorUnits.takeIf { purchaseCurrencyMetadata != null },
+                                            exchangeRate = paymentRate
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -3786,6 +3892,35 @@ catch (failure: Exception) {
 
 
                         if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+
+                        item {
+                            val currencyGroups = reportCurrencyMetadata.groupBy { it.currencyCode }.toSortedMap()
+                            PanelCard(
+                                "Operaciones por moneda original",
+                                if (currencyGroups.isEmpty()) {
+                                    "No hay operaciones con moneda explícita registradas en este período. Los movimientos históricos sin metadata permanecen sin moneda asignada."
+                                } else {
+                                    currencyGroups.entries.joinToString("\n\n") { (code, rows) ->
+                                        val fractionDigits = runCatching {
+                                            java.util.Currency.getInstance(code).defaultFractionDigits.coerceAtLeast(0)
+                                        }.getOrDefault(2)
+                                        val byType = rows.groupBy { it.referenceType }.toSortedMap()
+                                        val details = byType.entries.joinToString("\n") { (type, operations) ->
+                                            val knownAmounts = operations.mapNotNull { it.originalAmountMinorUnits }
+                                            val amountText = if (knownAmounts.isEmpty()) {
+                                                "importe original no disponible"
+                                            } else {
+                                                val total = knownAmounts.fold(0L) { sum, amount -> Math.addExact(sum, amount) }
+                                                BigDecimal.valueOf(total, fractionDigits).toPlainString() + " " + code +
+                                                    (if (knownAmounts.size < operations.size) " · ${operations.size - knownAmounts.size} sin importe" else "")
+                                            }
+                                            "$type: $amountText · ${operations.size} registro(s)"
+                                        }
+                                        "$code\n$details"
+                                    } + "\n\nImportes originales por tipo de operación. No sumes categorías entre sí: una venta, su cobro y una reversión son registros distintos. Los registros históricos sin metadata no se asignan automáticamente."
+                                }
+                            )
+                        }
                         item {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
@@ -3832,6 +3967,24 @@ catch (failure: Exception) {
                                 else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras netas: ${money(closed.purchasesTotalCents)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
                                     if (closed.profitReliable) money(closed.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents)) else "No disponible: existen costos históricos sin verificar."
                             )
+                        }
+                        if (previousClosing != null) {
+                            item {
+                                val snapshot = previousClosingCurrencyBreakdown
+                                val snapshotText = if (snapshot.isEmpty()) {
+                                    "Este cierre no contiene desglose multimoneda guardado. Los cierres históricos anteriores a esta función no se reconstruyen ni se les asigna moneda."
+                                } else snapshot.joinToString("\n") { row ->
+                                    val digits = java.util.Currency.getInstance(row.currencyCode).defaultFractionDigits.coerceAtLeast(0)
+                                    val original = row.originalAmountMinorUnits?.let {
+                                        BigDecimal.valueOf(it, digits).toPlainString() + " " + row.currencyCode
+                                    } ?: "importe original incompleto/no disponible"
+                                    val base = row.baseAmountCents?.let {
+                                        BigDecimal.valueOf(it, 2).toPlainString() + " " + (row.baseCurrencyCode ?: "")
+                                    } ?: "equivalente base no disponible"
+                                    "${row.referenceType}: $original · $base · ${row.recordCount} registro(s)"
+                                } + "\n\nDesglose inmutable capturado al cerrar el período. Las categorías representan tipos de operación distintos y no deben sumarse entre sí."
+                                PanelCard("Desglose multimoneda del cierre", snapshotText)
+                            }
                         }
                         item {
                             OutlinedTextField(
@@ -4182,15 +4335,39 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
                         item {
-                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, bankAccountId ->
+                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, transactionCurrencyCode, rateText, bankAccountId ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
+                                    val originalAmount = Money.amountFromDecimal(amount, transactionCurrencyCode)
+                                    val exchangeRate = if (transactionCurrencyCode == BusinessCurrency.code) null else {
+                                        ExchangeRate.fromDecimal(
+                                            transactionCurrencyCode, BusinessCurrency.code, rateText,
+                                            now.take(10), "Tasa indicada al registrar el gasto"
+                                        ).let { rate ->
+                                            ExchangeRateEntity(
+                                                id = "expense-exchange-rate:$operationId",
+                                                sourceCurrency = rate.sourceCurrency,
+                                                targetCurrency = rate.targetCurrency,
+                                                rate = rate.rate.toPlainString(),
+                                                effectiveAt = rate.effectiveAt,
+                                                source = rate.source,
+                                                createdAt = now
+                                            )
+                                        }
+                                    }
+                                    val baseAmount = if (exchangeRate == null) originalAmount else {
+                                        Money.convert(originalAmount, exchangeRate.toDomain())
+                                    }
                                     database.gestionProDao().recordExpense(
                                         ExpenseEntity(
-                                            operationId, category, description, cents(amount),
+                                            operationId, category, description, baseAmount.minorUnits,
                                             now, method, note, now
                                         ),
-                                        bankAccountId
+                                        bankAccountId,
+                                        baseCurrencyCode = BusinessCurrency.code,
+                                        transactionCurrencyCode = transactionCurrencyCode,
+                                        exchangeRate = exchangeRate,
+                                        originalAmountMinorUnits = originalAmount.minorUnits
                                     )
                                 }
                                 message = "Gasto registrado."
@@ -4207,7 +4384,22 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
                             items(expenses, key = { it.id }) { expense ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
+                                val currencyMetadata = expenseCurrencyMetadata[expense.id]
+                                val originalAmountLabel = currencyMetadata?.let { metadata ->
+                                    metadata.originalAmountMinorUnits?.let { minorUnits ->
+                                        val amount = BigDecimal.valueOf(minorUnits, 2)
+                                            .setScale(2, RoundingMode.HALF_UP).toPlainString()
+                                        "${metadata.currencyCode} $amount"
+                                    } ?: metadata.currencyCode
+                                }
+                                val exchangeRateLabel = currencyMetadata?.exchangeRateId
+                                    ?.let(expenseExchangeRates::get)
+                                    ?.let { rate -> "Tasa: 1 ${rate.sourceCurrency} = ${rate.rate} ${rate.targetCurrency}" }
+                                val currencyDetail = if (currencyMetadata != null && currencyMetadata.currencyCode != currencyMetadata.baseCurrencyCode) {
+                                    "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${(currencyMetadata.baseAmountCents?.let { money(it) } ?: "no disponible")}" +
+                                        (exchangeRateLabel?.let { "\n$it" } ?: "")
+                                } else ""
+                                PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}${currencyDetail}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
                                 TextButton(
                                     colors = ButtonDefaults.textButtonColors(contentColor = Red),
                                     onClick = { expenseToVoid = expense; expenseVoidReason = "" }
@@ -4225,7 +4417,22 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                         if (voidedExpenseHistoryExpanded) {
                             if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
                             items(voidedExpenses, key = { it.id }) { expense ->
-                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
+                            val currencyMetadata = expenseCurrencyMetadata[expense.id]
+                            val originalAmountLabel = currencyMetadata?.let { metadata ->
+                                metadata.originalAmountMinorUnits?.let { minorUnits ->
+                                    val amount = BigDecimal.valueOf(minorUnits, 2)
+                                        .setScale(2, RoundingMode.HALF_UP).toPlainString()
+                                    "${metadata.currencyCode} $amount"
+                                } ?: metadata.currencyCode
+                            }
+                            val exchangeRateLabel = currencyMetadata?.exchangeRateId
+                                ?.let(expenseExchangeRates::get)
+                                ?.let { rate -> "Tasa: 1 ${rate.sourceCurrency} = ${rate.rate} ${rate.targetCurrency}" }
+                            val currencyDetail = if (currencyMetadata != null && currencyMetadata.currencyCode != currencyMetadata.baseCurrencyCode) {
+                                "\nOriginal: ${originalAmountLabel ?: currencyMetadata.currencyCode} · Base: ${(currencyMetadata.baseAmountCents?.let { money(it) } ?: "no disponible")}" +
+                                    (exchangeRateLabel?.let { "\n$it" } ?: "")
+                            } else ""
+                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}${currencyDetail}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
                         }
                         }
                     }
@@ -5842,7 +6049,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", bankAccountsRefreshKey: Int = 0, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", bankAccountsRefreshKey: Int = 0, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?, String, String?, Long?, String, Long?, String?) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var purchaseEntryMode by rememberSaveable(isSale, defaultPurchaseEntryMode) { mutableStateOf(defaultPurchaseEntryMode) }
     var saleEntryMode by rememberSaveable(isSale, defaultSaleEntryMode) { mutableStateOf(defaultSaleEntryMode) }
@@ -5865,15 +6072,23 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var delivery by rememberSaveable { mutableStateOf("0") }
     var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
+    var initialPaymentRateText by rememberSaveable { mutableStateOf("") }
+    var creditMode by rememberSaveable { mutableStateOf(false) }
+    var purchaseCurrencyCode by rememberSaveable(isSale, BusinessCurrency.code) { mutableStateOf(BusinessCurrency.code) }
+    var purchaseRateText by rememberSaveable(isSale, BusinessCurrency.code) { mutableStateOf("") }
+    var purchaseCurrencyExpanded by remember { mutableStateOf(false) }
     var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
     var bankAccountExpanded by remember { mutableStateOf(false) }
     var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
-    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey) {
-        availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code } } }.getOrDefault(emptyList())
+    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey, isSale, creditMode, purchaseCurrencyCode) {
+        availableBankAccounts = runCatching { withContext(Dispatchers.IO) {
+            dao.activeBankAccounts().filter {
+                it.currency == BusinessCurrency.code || (!isSale && (creditMode || it.currency == purchaseCurrencyCode))
+            }
+        } }.getOrDefault(emptyList())
         if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
     }
-    var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
     // Persist both product and service snapshots so a draft survives Activity recreation.
@@ -5947,6 +6162,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val context = LocalContext.current
     fun addScannedProduct(product: ProductEntity) {
         try {
+            if (!isSale && purchaseCurrencyCode != BusinessCurrency.code) {
+                productId = product.id
+                priceText = ""
+                qtyText = "1"
+                error = "Escribe el costo unitario en $purchaseCurrencyCode para este proveedor."
+                return
+            }
             val unitPrice = if (isSale) product.priceCents else product.costCents
             cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
             if (isSale) {
@@ -5955,7 +6177,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             } else {
                 // Keep the selected purchase product ready for the next unit scan.
                 productId = product.id
-                priceText = BigDecimal.valueOf(product.costCents, 2).toPlainString()
+                priceText = if (purchaseCurrencyCode == BusinessCurrency.code) BigDecimal.valueOf(product.costCents, 2).toPlainString() else ""
             }
             qtyText = "1"
             productExpanded = false
@@ -5982,12 +6204,85 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         filterTransactionProducts(products, productSearchQuery, isSale)
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
+    val transactionCurrencyCode = if (isSale) BusinessCurrency.code else purchaseCurrencyCode
+    val transactionCurrency = runCatching { Currency.getInstance(transactionCurrencyCode) }.getOrNull()
+    fun displayMoney(value: Long): String {
+        if (isSale) return money(value)
+        val formatter = NumberFormat.getCurrencyInstance(Locale("es", "DO"))
+        transactionCurrency?.let { formatter.currency = it }
+        return formatter.format(BigDecimal.valueOf(value, 2))
+    }
+    val supportedPurchaseCurrencies = remember(BusinessCurrency.code) {
+        (Currency.getAvailableCurrencies().asSequence()
+            .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
+            .map { it.currencyCode } + sequenceOf(BusinessCurrency.code))
+            .distinct().sorted().toList()
+    }
+    val purchaseRatePreview = if (!isSale && purchaseCurrencyCode != BusinessCurrency.code) {
+        runCatching {
+            ExchangeRate.fromDecimal(
+                purchaseCurrencyCode, BusinessCurrency.code, purchaseRateText,
+                LocalDate.now().toString(), "Tasa indicada al registrar la compra"
+            )
+        }.getOrNull()
+    } else null
+    fun convertPurchaseAmountToBase(amountCents: Long): Long {
+        if (isSale || purchaseCurrencyCode == BusinessCurrency.code) return amountCents
+        val rate = purchaseRatePreview
+            ?: throw IllegalArgumentException("Indica una tasa válida: 1 $purchaseCurrencyCode = ? ${BusinessCurrency.code}.")
+        return Money.convert(CurrencyAmount(amountCents, purchaseCurrencyCode), rate).minorUnits
+    }
     val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
     // Keep the key amount visible even when the mobile cart is collapsed; this is preview-only UI state.
     val compactDiscountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
     val compactDeliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
     val compactTotalPreview = runCatching { Math.addExact(subtotal - compactDiscountPreview, compactDeliveryPreview) }.getOrDefault(Long.MAX_VALUE)
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
+        if (!isSale) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MONEDA DE LA COMPRA", color = Color(0xFF8FCBFF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedButton(
+                        onClick = { purchaseCurrencyExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                    ) {
+                        Text("Moneda de costos: $purchaseCurrencyCode", fontWeight = FontWeight.Bold)
+                    }
+                    DropdownMenu(expanded = purchaseCurrencyExpanded, onDismissRequest = { purchaseCurrencyExpanded = false }) {
+                        supportedPurchaseCurrencies.forEach { code ->
+                            DropdownMenuItem(
+                                text = { Text("$code${if (code == BusinessCurrency.code) " · Moneda base" else ""}") },
+                                onClick = {
+                                    if (cart.isNotEmpty()) {
+                                        cart = emptyList()
+                                        servicePriceDrafts = emptyMap()
+                                        error = "Se limpió el detalle porque cambiaste la moneda. Vuelve a agregar los artículos con sus precios en $code."
+                                    }
+                                    purchaseCurrencyCode = code
+                                    purchaseRateText = ""
+                                    priceText = ""
+                                    purchaseCurrencyExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (purchaseCurrencyCode != BusinessCurrency.code) {
+                    Field("Tasa de cambio · 1 $purchaseCurrencyCode = ? ${BusinessCurrency.code}", purchaseRateText, { purchaseRateText = it }, KeyboardType.Decimal)
+                    Text(
+                        "Escribe la tasa acordada con el proveedor. Los costos se convertirán a ${BusinessCurrency.code} para inventario, cuentas por pagar y reportes; se conservarán el importe original y esta tasa.",
+                        color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                    if (purchaseRatePreview == null) Text("La tasa debe ser un número positivo válido.", color = Red, fontSize = 12.sp)
+                    else Text("Tasa aplicada: 1 $purchaseCurrencyCode = ${purchaseRatePreview.rate.toPlainString()} ${BusinessCurrency.code}", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("El abono y la cuenta bancaria se registran en ${BusinessCurrency.code}; la factura del proveedor permanece en $purchaseCurrencyCode.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                } else {
+                    Text("La compra se registrará directamente en la moneda base ${BusinessCurrency.code}.", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
         if (isSale) {
             Column(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -6160,9 +6455,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         items(filteredProducts, key = { it.id }) { product ->
                                             IntelligentSalesProductCard(
                                                 product = product,
-                                                formattedPrice = money(product.priceCents),
+                                                formattedPrice = displayMoney(product.priceCents),
                                                 formattedStock = quantity(product.stockMilliUnits),
-                                                formattedMargin = money(product.priceCents - product.costCents),
+                                                formattedMargin = displayMoney(product.priceCents - product.costCents),
                                                 compact = phoneLayout,
                                                 onAdd = {
                                                     if (isSale) {
@@ -6209,7 +6504,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 label = {
                                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                         Text(recent.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        Text(money(recent.priceCents), maxLines = 1, fontSize = 10.sp, color = Muted)
+                                                        Text(displayMoney(recent.priceCents), maxLines = 1, fontSize = 10.sp, color = Muted)
                                                     }
                                                 },
                                                 leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
@@ -6298,7 +6593,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                         TextButton(
                                                             onClick = {
                                                                 productId = product.id
-                                                                priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
+                                                                priceText = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString() else ""
                                                                 productExpanded = false
                                                                 productSearchQuery = ""
                                                             },
@@ -6487,7 +6782,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                                         Text("${service.category} · ${service.durationMinutes} min", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                                     }
                                                                     Spacer(Modifier.width(12.dp))
-                                                                    Text(money(service.priceCents), color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                    Text(displayMoney(service.priceCents), color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                                 }
                                                             }
                                                             HorizontalDivider(color = Color(0xFF08DFFF).copy(alpha = 0.12f))
@@ -6599,12 +6894,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text("Importe de esta línea", color = Color(0xFFB9D5E8), fontSize = 12.sp)
-                                                    Text(money(linePreview), color = Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                                    Text(displayMoney(linePreview), color = Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                                                 }
                                             }
                                         }
                                     } else if (purchaseEntryMode == "MANUAL") {
-                                        Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                                        Field("Costo unitario (${transactionCurrency?.getSymbol(Locale("es", "DO")) ?: transactionCurrencyCode})", priceText, { priceText = it }, KeyboardType.Decimal)
                                     }
                                     if (isSale || purchaseEntryMode == "MANUAL") {
                                         Button(
@@ -6625,7 +6920,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             shape = RoundedCornerShape(14.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = Blue)
                                         ) {
-                                            Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::displayMoney) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
                                     }
                                 }
@@ -6654,10 +6949,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             ) {
                                 Text(if (isSale) "Carrito · ${cart.size} líneas" else "Detalle de compra · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 if (isSale) {
-                                    Text("Subtotal · ${money(subtotal)}", color = Color(0xFF8FCBFF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                    Text("Total estimado · ${money(compactTotalPreview)}", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                    Text("Subtotal · ${displayMoney(subtotal)}", color = Color(0xFF8FCBFF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text("Total estimado · ${displayMoney(compactTotalPreview)}", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                                 } else {
-                                    Text(money(subtotal), color = Color(0xFF8FCBFF), fontWeight = FontWeight.Bold)
+                                    Text(displayMoney(subtotal), color = Color(0xFF8FCBFF), fontWeight = FontWeight.Bold)
                                 }
                             }
                             Button(
@@ -6743,7 +7038,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 )
                                             } else {
                                                 Text(
-                                                    quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
+                                                    quantity(item.quantityMilliUnits) + " × " + displayMoney(item.unitPriceCents),
                                                     color = Muted,
                                                     fontSize = 13.sp,
                                                     maxLines = 2,
@@ -6754,7 +7049,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         }
                                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(
-                                                money(item.lineTotalCents),
+                                                displayMoney(item.lineTotalCents),
                                                 color = Color(0xFF08DFFF),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.sp,
@@ -6798,7 +7093,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                            Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Subtotal: " + displayMoney(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
                             val discountPreviewForToggle = runCatching { cents(discount) }.getOrDefault(0L).coerceAtLeast(0L)
                             if (isSale) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -6821,7 +7116,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     onClick = { discountExpanded = !discountExpanded },
                                     label = {
                                         Text(
-                                            if (discountPreviewForToggle > 0L) "Descuento aplicado · ${money(discountPreviewForToggle)}"
+                                            if (discountPreviewForToggle > 0L) "Descuento aplicado · ${displayMoney(discountPreviewForToggle)}"
                                             else if (discountExpanded) "Ocultar descuento"
                                             else "Agregar descuento"
                                         )
@@ -6833,7 +7128,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     )
                                 )
                                 if (discountExpanded || discountPreviewForToggle > 0L) {
-                                    Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                                    Field("Descuento (${transactionCurrency?.getSymbol(Locale("es", "DO")) ?: transactionCurrencyCode})", discount, { discount = it }, KeyboardType.Decimal)
                                 }
                                 if (isSale) {
                                     FilterChip(
@@ -6855,8 +7150,53 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
                             val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
                             val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
-                            val initialPaymentError = if (isSale && creditMode && !occasionalSale) {
-                                initialPaymentValidationError(totalPreview, initialPayment)
+                            val baseTotalPreview = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) totalPreview else runCatching {
+                                val baseSubtotal = cart.fold(0L) { sum, line ->
+                                    val baseUnit = convertPurchaseAmountToBase(line.unitPriceCents)
+                                    Math.addExact(sum, com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, baseUnit))
+                                }
+                                Math.subtractExact(baseSubtotal, convertPurchaseAmountToBase(discountPreview))
+                            }.getOrNull() ?: 0L
+                            val selectedInitialPaymentAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
+                            val initialPaymentCurrencyCode = if (!isSale && initialPaymentMethod == "Transferencia") {
+                                selectedInitialPaymentAccount?.currency ?: BusinessCurrency.code
+                            } else BusinessCurrency.code
+                            val initialPaymentOriginal = runCatching {
+                                when {
+                                    !isSale && !creditMode && initialPaymentCurrencyCode == purchaseCurrencyCode &&
+                                        initialPaymentCurrencyCode != BusinessCurrency.code ->
+                                        CurrencyAmount(totalPreview, purchaseCurrencyCode)
+                                    else -> Money.amountFromDecimal(initialPayment, initialPaymentCurrencyCode)
+                                }
+                            }.getOrNull()
+                            val initialPaymentExchangeRate = when {
+                                initialPaymentCurrencyCode == BusinessCurrency.code -> null
+                                !isSale && !creditMode && initialPaymentCurrencyCode == purchaseCurrencyCode -> purchaseRatePreview
+                                else -> runCatching {
+                                    ExchangeRate.fromDecimal(
+                                        initialPaymentCurrencyCode, BusinessCurrency.code, initialPaymentRateText,
+                                        LocalDate.now().toString(), "Tasa indicada al registrar el abono inicial"
+                                    )
+                                }.getOrNull()
+                            }
+                            val initialPaymentBaseCents = if (!creditMode) {
+                                if (isSale) totalPreview else baseTotalPreview
+                            } else initialPaymentOriginal?.let { original ->
+                                when {
+                                    original.minorUnits == 0L -> 0L
+                                    initialPaymentExchangeRate != null -> runCatching { Money.convert(original, initialPaymentExchangeRate).minorUnits }.getOrNull()
+                                    initialPaymentCurrencyCode == BusinessCurrency.code -> original.minorUnits
+                                    else -> null
+                                }
+                            }
+                            val initialPaymentRateTextForSave = if (
+                                !isSale && !creditMode && initialPaymentCurrencyCode == purchaseCurrencyCode &&
+                                initialPaymentCurrencyCode != BusinessCurrency.code
+                            ) purchaseRateText else initialPaymentRateText
+                            val initialPaymentBaseText = initialPaymentBaseCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }
+                            val initialPaymentError = if (creditMode && !occasionalSale) {
+                                if (initialPaymentBaseText == null) "Indica una tasa válida para convertir el abono a ${BusinessCurrency.code}."
+                                else initialPaymentValidationError(if (isSale) totalPreview else baseTotalPreview, initialPaymentBaseText)
                             } else null
                             if (isSale) {
                                 val missingCostLines = cart.filter { it.unitCostCents == null }
@@ -6884,28 +7224,28 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         Text("RESUMEN DE LA VENTA", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Subtotal", color = Muted)
-                                            Text(money(subtotal), color = Color.White)
+                                            Text(displayMoney(subtotal), color = Color.White)
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Descuento", color = Muted)
-                                            Text("− " + money(discountPreview), color = Color.White)
+                                            Text("− " + displayMoney(discountPreview), color = Color.White)
                                         }
                                         if (deliveryPreview > 0L) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                 Text("Delivery", color = Muted)
-                                                Text(money(deliveryPreview), color = Color.White)
+                                                Text(displayMoney(deliveryPreview), color = Color.White)
                                             }
                                         }
                                         HorizontalDivider(color = Blue.copy(alpha = 0.28f))
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("TOTAL A COBRAR", color = Gold, fontWeight = FontWeight.ExtraBold)
-                                            Text(money(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text(displayMoney(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                                         }
                                         if (saleOptionsExpanded) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                 Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
                                                 Text(
-                                                    if (estimatedCostKnown && estimatedMarginCents != null) money(estimatedMarginCents) else "No calculable",
+                                                    if (estimatedCostKnown && estimatedMarginCents != null) displayMoney(estimatedMarginCents) else "No calculable",
                                                     color = if (estimatedMarginCents != null && estimatedMarginCents >= 0L) Color(0xFF72E6B1) else if (estimatedMarginCents != null) Red else Gold,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold
@@ -6926,7 +7266,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                             }
                             if (isSale && deliveryPreview > 0L) {
-                                Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
+                                Text("Cargo de delivery: " + displayMoney(deliveryPreview), color = Muted, fontSize = 12.sp)
                             }
                             if (occasionalSale) {
                                 Text(
@@ -6935,7 +7275,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Total al contado: " + displayMoney(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
                                 PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it })
                             } else {
                                 FlowRow(
@@ -6947,7 +7287,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         selected = !creditMode,
                                         onClick = {
                                             creditMode = false
-                                            initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
+                                            initialPayment = BigDecimal.valueOf(if (isSale) totalPreview else baseTotalPreview, 2).toPlainString()
                                         },
                                         label = { Text("Contado") },
                                         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
@@ -6969,7 +7309,21 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Field("Abono inicial (${BusinessCurrency.symbol()})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Field("Abono inicial ($initialPaymentCurrencyCode)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    if (initialPaymentCurrencyCode != BusinessCurrency.code) {
+                                        Field(
+                                            "Tasa del abono: 1 $initialPaymentCurrencyCode = ? ${BusinessCurrency.code}",
+                                            initialPaymentRateText,
+                                            { initialPaymentRateText = it },
+                                            KeyboardType.Decimal
+                                        )
+                                        if (initialPaymentBaseCents != null) {
+                                            Text(
+                                                "Equivalente aplicado a la deuda: ${BusinessCurrency.code} ${BigDecimal.valueOf(initialPaymentBaseCents, 2).toPlainString()}",
+                                                color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
                                     Spacer(Modifier.height(5.dp))
                                     Text(
                                         "Opcional. Escribe 0 si toda la operación queda a crédito.",
@@ -6978,7 +7332,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontSize = 12.sp,
                                         lineHeight = 17.sp
                                     )
-                                    val paymentPreview = previewInitialPaymentCents(totalPreview, initialPayment) ?: 0L
+                                    val paymentPreview = initialPaymentBaseCents ?: 0L
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -6992,18 +7346,23 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     ) {
                                         Text("Saldo pendiente", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            money(totalPreview - paymentPreview),
+                                            money((if (isSale) totalPreview else baseTotalPreview) - paymentPreview),
                                             color = Gold,
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
-                                    if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
-                                        PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it }, label = "Método del abono")
-                                    }
+                                    PaymentMethodSelector(
+                                        value = initialPaymentMethod,
+                                        onValueChange = {
+                                            initialPaymentMethod = it
+                                            if (it != "Transferencia") initialPaymentRateText = ""
+                                        },
+                                        label = "Método del abono"
+                                    )
                                     Field("Vencimiento obligatorio (AAAA-MM-DD)", due, { due = it })
                                     Text("Obligatorio para toda venta o compra a crédito que deje saldo pendiente.", color = Muted, fontSize = 11.sp)
                                 } else {
-                                    Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Total a pagar ahora: " + money(if (isSale) totalPreview else baseTotalPreview), color = Color.White, fontWeight = FontWeight.Bold)
                                     Box {
                                         OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                                         DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
@@ -7014,7 +7373,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                            if (initialPaymentMethod == "Transferencia" && (!creditMode || occasionalSale || runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L)) {
+                            if (initialPaymentMethod == "Transferencia") {
                                 val selectedBankAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
                                 Box {
                                     OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
@@ -7027,7 +7386,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                                         availableBankAccounts.filter { it.active }.forEach { account ->
                                             DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
-                                                onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
+                                                onClick = {
+                                                    if (selectedBankAccountId != account.id) initialPaymentRateText = ""
+                                                    selectedBankAccountId = account.id
+                                                    bankAccountExpanded = false
+                                                })
                                         }
                                     }
                                 }
@@ -7044,7 +7407,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && (isSale || purchaseCurrencyCode == BusinessCurrency.code || purchaseRatePreview != null) && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
@@ -7058,10 +7421,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     val total = Math.addExact(subtotal - off, deliveryAmount)
                                     uiStage = "PARSE_INITIAL_PAYMENT"
                                     val initial = when {
-                                        occasionalSale || !creditMode -> total
-                                        else -> cents(initialPayment)
+                                        occasionalSale -> total
+                                        !creditMode -> if (isSale) total else baseTotalPreview
+                                        else -> initialPaymentBaseCents
+                                            ?: throw IllegalArgumentException("Indica un abono válido y su tasa de conversión.")
                                     }
-                                    require(initial <= total) { "El abono inicial supera el total." }
+                                    require(initial <= if (isSale) total else baseTotalPreview) { "El abono inicial supera el total contabilizado en la moneda base." }
                                     uiStage = "VALIDATE_CREDIT_CUSTOMER"
                                     require(!creditMode || partyId.isNotBlank()) {
                                         if (isSale) "Selecciona un cliente registrado para vender a crédito."
@@ -7073,11 +7438,32 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     uiStage = "PREPARE_PAYMENT"
                                     val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                                     uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
-                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod, selectedBankAccountId.takeIf { initialPaymentMethod == "Transferencia" })
+                                    val sourceTotalMinorUnits = Math.subtractExact(subtotal, off)
+                                    val savedCart = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) cart else cart.map { line ->
+                                        val convertedUnitCost = convertPurchaseAmountToBase(line.unitPriceCents)
+                                        line.copy(unitPriceCents = convertedUnitCost)
+                                    }
+                                    val baseDiscount = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) off else convertPurchaseAmountToBase(off)
+                                    val baseInitial = initial
+                                    val baseDiscountText = BigDecimal.valueOf(baseDiscount, 2).toPlainString()
+                                    val basePaymentText = BigDecimal.valueOf(baseInitial, 2).toPlainString()
+                                    save(
+                                        operationId, partyId.ifBlank { null }, savedCart, baseDiscountText,
+                                        if (isSale && deliveryEnabled) delivery else "0", basePaymentText,
+                                        if (creditMode && !occasionalSale) due.ifBlank { null } else null,
+                                        initialPaymentMethod,
+                                        selectedBankAccountId.takeIf { initialPaymentMethod == "Transferencia" },
+                                        transactionCurrencyCode,
+                                        purchaseRateText.takeIf { !isSale && purchaseCurrencyCode != BusinessCurrency.code },
+                                        sourceTotalMinorUnits,
+                                        initialPaymentCurrencyCode,
+                                        initialPaymentOriginal?.minorUnits,
+                                        initialPaymentRateTextForSave.takeIf { initialPaymentCurrencyCode != BusinessCurrency.code }
+                                    )
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
-                                    cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; selectedBankAccountId = ""; creditMode = false; due = ""
+                                    cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""; purchaseRateText = ""; purchaseCurrencyCode = BusinessCurrency.code
+                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentRateText = ""; initialPaymentMethod = "Efectivo"; selectedBankAccountId = ""; creditMode = false; due = ""
                                     operationId = UUID.randomUUID().toString()
                                 } catch (e: CancellationException) {
                                     throw e
@@ -7105,7 +7491,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         else -> "No se pudo guardar la operación. Inténtalo de nuevo."
                                     }
                                 } finally { busy = false } }
-                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${money(totalPreview)}" else "Guardar compra · ${money(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${displayMoney(totalPreview)}" else "Guardar compra · ${displayMoney(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }
                 }
                 }
             }
@@ -7669,12 +8055,18 @@ catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
+private fun SupplierPaymentEditor(
+    purchases: List<PurchaseEntity>,
+    suppliers: List<SupplierEntity>,
+    bankAccounts: List<BankAccountEntity>,
+    save: suspend (String, Long, String, String, String, String?, String, Long, String?) -> Unit
+) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var exchangeRateText by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
@@ -7710,7 +8102,24 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
-        Field("Importe del pago (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
+        val availableAccounts = bankAccounts.filter { it.active }
+        val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+        val paymentCurrencyCode = if (paymentMethod == "Transferencia") selectedAccount?.currency ?: BusinessCurrency.code else BusinessCurrency.code
+        Field("Importe del pago ($paymentCurrencyCode) *", amount, { amount = it }, KeyboardType.Decimal)
+        if (paymentCurrencyCode != BusinessCurrency.code) {
+            Field("Tasa aplicada: 1 $paymentCurrencyCode = ? ${BusinessCurrency.code}", exchangeRateText, { exchangeRateText = it }, KeyboardType.Decimal)
+            val convertedPreview = runCatching {
+                val original = Money.amountFromDecimal(amount, paymentCurrencyCode)
+                val rate = ExchangeRate.fromDecimal(
+                    paymentCurrencyCode, BusinessCurrency.code, exchangeRateText,
+                    LocalDate.now().toString(), "Vista previa del pago al proveedor"
+                )
+                Money.convert(original, rate)
+            }.getOrNull()
+            if (convertedPreview != null) {
+                Text("Se aplicará a la deuda: ${BusinessCurrency.code} ${Money.amountToDecimal(convertedPreview)}", color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
 
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
@@ -7721,8 +8130,6 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             }
         }
         if (paymentMethod == "Transferencia") {
-            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
-            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
             Box {
                 OutlinedButton(
                     onClick = { bankAccountExpanded = true },
@@ -7756,14 +8163,39 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             }
         } else {
             selectedBankAccountId = ""
+            exchangeRateText = ""
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
+        val paymentPreviewValid = runCatching {
+            val original = Money.amountFromDecimal(amount, paymentCurrencyCode)
+            if (paymentCurrencyCode == BusinessCurrency.code) original
+            else Money.convert(
+                original,
+                ExchangeRate.fromDecimal(
+                    paymentCurrencyCode, BusinessCurrency.code, exchangeRateText,
+                    LocalDate.now().toString(), "Validación del pago al proveedor"
+                )
+            )
+        }.getOrNull()
+        Button(enabled = purchaseId.isNotBlank() && paymentPreviewValid != null && paymentPreviewValid.minorUnits > 0L && !busy && (paymentMethod != "Transferencia" || selectedAccount != null), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
+                try {
+                    val original = Money.amountFromDecimal(amount, paymentCurrencyCode)
+                    val rate = if (paymentCurrencyCode == BusinessCurrency.code) null else ExchangeRate.fromDecimal(
+                        paymentCurrencyCode, BusinessCurrency.code, exchangeRateText,
+                        LocalDate.now().toString(), "Tasa indicada al registrar el pago al proveedor"
+                    )
+                    val baseAmount = if (rate == null) original else Money.convert(original, rate)
+                    save(
+                        purchaseId.trim(), baseAmount.minorUnits, note, paymentMethod, operationKey,
+                        selectedBankAccountId.takeIf { paymentMethod == "Transferencia" },
+                        paymentCurrencyCode, original.minorUnits, rate?.rate?.toPlainString()
+                    )
+                    purchaseId = ""; amount = ""; note = ""; exchangeRateText = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString()
+                }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
@@ -8650,7 +9082,7 @@ private const val EXPENSE_CUSTOM_CATEGORIES_KEY = "custom_categories"
 @Composable
 private fun ExpenseEditor(
     bankAccounts: List<BankAccountEntity>,
-    save: suspend (String, String, String, String, String, String, String?) -> Unit
+    save: suspend (String, String, String, String, String, String, String, String, String?) -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember(context) {
@@ -8671,6 +9103,15 @@ private fun ExpenseEditor(
     var newCategory by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
+    var expenseCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var expenseCurrencyExpanded by remember { mutableStateOf(false) }
+    var expenseRateText by rememberSaveable { mutableStateOf("") }
+    val supportedExpenseCurrencies = remember(BusinessCurrency.code) {
+        (Currency.getAvailableCurrencies().asSequence()
+            .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
+            .map { it.currencyCode } + sequenceOf(BusinessCurrency.code))
+            .distinct().sorted().toList()
+    }
     var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
@@ -8716,7 +9157,54 @@ private fun ExpenseEditor(
             }
         }
         Field("Descripción *", description, { description = it })
-        Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { expenseCurrencyExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del gasto: $expenseCurrencyCode", fontWeight = FontWeight.Bold) }
+            DropdownMenu(expanded = expenseCurrencyExpanded, onDismissRequest = { expenseCurrencyExpanded = false }) {
+                supportedExpenseCurrencies.forEach { code ->
+                    DropdownMenuItem(
+                        text = { Text("$code${if (code == BusinessCurrency.code) " · Moneda base" else ""}") },
+                        onClick = {
+                            expenseCurrencyCode = code
+                            expenseRateText = ""
+                            expenseCurrencyExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+        val expenseCurrencySymbol = runCatching {
+            Currency.getInstance(expenseCurrencyCode).getSymbol(Locale("es", "DO"))
+        }.getOrDefault(expenseCurrencyCode)
+        Field("Importe ($expenseCurrencySymbol) *", amount, { amount = it }, KeyboardType.Decimal)
+        if (expenseCurrencyCode != BusinessCurrency.code) {
+            Field(
+                "Tasa · 1 $expenseCurrencyCode = ? ${BusinessCurrency.code}",
+                expenseRateText,
+                { expenseRateText = it },
+                KeyboardType.Decimal
+            )
+            val preview = runCatching {
+                val original = Money.amountFromDecimal(amount, expenseCurrencyCode)
+                val rate = ExchangeRate.fromDecimal(
+                    expenseCurrencyCode, BusinessCurrency.code, expenseRateText,
+                    LocalDate.now().toString(), "Vista previa del gasto"
+                )
+                Money.convert(original, rate)
+            }.getOrNull()
+            if (preview != null) {
+                Text(
+                    "Se contabilizará: ${BusinessCurrency.code} ${Money.amountToDecimal(preview)}",
+                    color = Green,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text("Método de pago: $method", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
@@ -8779,18 +9267,24 @@ private fun ExpenseEditor(
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = description.isNotBlank() && amount.isNotBlank() && !busy &&
+                (expenseCurrencyCode == BusinessCurrency.code || expenseRateText.isNotBlank()) &&
                 (method != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }),
             onClick = {
             busy = true
             error = null
             scope.launch {
                 try {
-                    save(operationId, category, description, amount, method, note,
-                        selectedBankAccountId.takeIf { method == "Transferencia" })
+                    save(
+                        operationId, category, description, amount, method, note,
+                        expenseCurrencyCode, expenseRateText,
+                        selectedBankAccountId.takeIf { method == "Transferencia" }
+                    )
                     operationId = UUID.randomUUID().toString()
                     category = DEFAULT_EXPENSE_CATEGORIES.first()
                     description = ""
                     amount = ""
+                    expenseCurrencyCode = BusinessCurrency.code
+                    expenseRateText = ""
                     method = "Efectivo"
                     selectedBankAccountId = ""
                     note = ""
@@ -9900,21 +10394,67 @@ private fun PrimordiaSynBrandMark(size: Dp) {
             ),
         contentAlignment = Alignment.Center
     ) {
+        Canvas(Modifier.fillMaxSize().padding(size * 0.12f)) {
+            val w = this.size.width
+            val h = this.size.height
+            val shield = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .22f, h * .08f)
+                lineTo(w * .78f, h * .08f)
+                lineTo(w * .92f, h * .23f)
+                lineTo(w * .84f, h * .72f)
+                lineTo(w * .50f, h * .94f)
+                lineTo(w * .16f, h * .72f)
+                lineTo(w * .08f, h * .23f)
+                close()
+            }
+            drawPath(shield, Color(0xFF31DCCB).copy(alpha = .10f))
+            drawPath(
+                shield,
+                Color(0xFF62E8E2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.025f).dp.toPx()
+                )
+            )
+            val inner = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .29f, h * .17f)
+                lineTo(w * .71f, h * .17f)
+                lineTo(w * .82f, h * .27f)
+                lineTo(w * .75f, h * .66f)
+                lineTo(w * .50f, h * .82f)
+                lineTo(w * .25f, h * .66f)
+                lineTo(w * .18f, h * .27f)
+                close()
+            }
+            drawPath(
+                inner,
+                Color.White.copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.009f).dp.toPx()
+                )
+            )
+            drawLine(
+                Color(0xFFFFC85C),
+                androidx.compose.ui.geometry.Offset(w * .34f, h * .78f),
+                androidx.compose.ui.geometry.Offset(w * .66f, h * .78f),
+                strokeWidth = (size.value * 0.018f).dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 "P",
-                color = Color(0xFF37E1D1),
-                fontSize = (size.value * 0.48f).sp,
+                color = Color(0xFF62E8E2),
+                fontSize = (size.value * 0.43f).sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-2).sp
             )
             Text(
                 "S",
-                color = Color(0xFFF5C45D),
-                fontSize = (size.value * 0.48f).sp,
+                color = Color(0xFFFFC85C),
+                fontSize = (size.value * 0.43f).sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-2).sp
             )

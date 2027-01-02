@@ -3,15 +3,19 @@ package com.gestiopro.app
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import com.gestiopro.app.data.local.PeriodProfit
+import com.gestiopro.app.data.local.PeriodClosingCurrencyBreakdownEntity
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.ReportTransactionRow
+import com.gestiopro.app.data.local.TransactionCurrencyEntity
 import com.gestiopro.app.data.local.currencyDetails
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.periodCashBreakdown
+import com.gestiopro.app.data.local.periodCurrencyBreakdownLines
 import com.gestiopro.app.data.local.wrapPdfReportText
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
 import java.io.OutputStream
+import java.math.BigDecimal
 
 /**
  * Writes the same paginated PDF used by the Reports screen.
@@ -25,6 +29,8 @@ internal suspend fun writePeriodReportPdf(
     profit: PeriodProfit,
     currencyCode: String,
     money: (Long) -> String,
+    currencyMetadata: List<TransactionCurrencyEntity> = emptyList(),
+    closingCurrencySnapshot: List<PeriodClosingCurrencyBreakdownEntity>? = null,
     transactionPage: suspend (limit: Int, offset: Int) -> List<ReportTransactionRow>
 ) {
     val document = PdfDocument()
@@ -40,6 +46,21 @@ internal suspend fun writePeriodReportPdf(
         y += 30f
         summaryPage.canvas.drawText("Período: $selectedStartDate al $selectedEndDate", 40f, y, paint)
         y += 34f
+        val currencyRows = periodCurrencyBreakdownLines(currencyMetadata, closingCurrencySnapshot)
+            .groupBy { it.currencyCode }
+            .toSortedMap()
+            .map { (code, entries) ->
+                val details = entries.joinToString(" · ") { row ->
+                    val original = if (row.originalAmount == "NO DISPONIBLE") {
+                        "importe original no disponible"
+                    } else "${row.originalAmount} $code"
+                    val base = if (row.baseAmount == "NO DISPONIBLE" || row.baseCurrencyCode.isBlank()) {
+                        "equivalente base no disponible"
+                    } else "${row.baseAmount} ${row.baseCurrencyCode}"
+                    "${row.operationType}: $original · $base · ${row.recordCount} registro(s), ${row.knownAmountCount} con importe conocido"
+                }
+                "Moneda original $code · $details" to ""
+            }
         val rows = listOf(
             "Ventas netas" to money(report.salesCents),
             "Cobros recibidos" to money(report.collectionsCents),
@@ -60,7 +81,7 @@ internal suspend fun writePeriodReportPdf(
             "Resultado después de gastos registrados" to if (profit.profitReliable) money(calculateOperatingResultCents(profit.grossProfitCents, report.expensesCents)) else "No disponible",
             "Saldo por cobrar al cierre del período" to money(report.receivablesCents),
             "Saldo por pagar al cierre del período" to money(report.payablesCents)
-        )
+        ) + currencyRows
         rows.forEach { (label, value) ->
             val labelLines = wrapPdfReportText(label, 330f) { paint.measureText(it) }
             val valueLines = wrapPdfReportText(value, 140f) { paint.measureText(it) }
