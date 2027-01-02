@@ -4529,6 +4529,9 @@ LIMIT :limit OFFSET :offset
             require(paymentCurrencyCode == null && exchangeRate == null && bankMovementAmountMinorUnits == null) {
                 "No se puede asignar una moneda a un pago de una compra histórica sin metadata."
             }
+            require(bankAccountId == null) {
+                "No se puede debitar una cuenta bancaria para una compra histórica sin metadata monetaria que permita verificar la moneda de la cuenta."
+            }
         }
         if (selectedBank != null && effectivePaymentCurrency != null) {
             require(selectedBank.currency == effectivePaymentCurrency) {
