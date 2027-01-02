@@ -7334,9 +7334,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
-                                    if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
-                                        PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it }, label = "Método del abono")
-                                    }
+                                    PaymentMethodSelector(
+                                        value = initialPaymentMethod,
+                                        onValueChange = {
+                                            initialPaymentMethod = it
+                                            if (it != "Transferencia") initialPaymentRateText = ""
+                                        },
+                                        label = "Método del abono"
+                                    )
                                     Field("Vencimiento obligatorio (AAAA-MM-DD)", due, { due = it })
                                     Text("Obligatorio para toda venta o compra a crédito que deje saldo pendiente.", color = Muted, fontSize = 11.sp)
                                 } else {
@@ -7351,7 +7356,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                            if (initialPaymentMethod == "Transferencia" && (!creditMode || occasionalSale || runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L)) {
+                            if (initialPaymentMethod == "Transferencia") {
                                 val selectedBankAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
                                 Box {
                                     OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
@@ -7364,7 +7369,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                                         availableBankAccounts.filter { it.active }.forEach { account ->
                                             DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
-                                                onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
+                                                onClick = {
+                                                    if (selectedBankAccountId != account.id) initialPaymentRateText = ""
+                                                    selectedBankAccountId = account.id
+                                                    bankAccountExpanded = false
+                                                })
                                         }
                                     }
                                 }
