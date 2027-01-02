@@ -7321,7 +7321,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("Abonar ahora", color = Muted, fontSize = 12.sp)
-                                        Text(displayMoney(paymentPreview), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(money(paymentPreview), color = Color.White, fontWeight = FontWeight.SemiBold)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -7329,7 +7329,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     ) {
                                         Text("Saldo pendiente", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            displayMoney(totalPreview - paymentPreview),
+                                            money((if (isSale) totalPreview else baseTotalPreview) - paymentPreview),
                                             color = Gold,
                                             fontWeight = FontWeight.ExtraBold
                                         )
