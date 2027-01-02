@@ -4821,6 +4821,35 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun subsequentSalePaymentPersistsCompleteBaseCurrencyMetadata() = runBlocking {
+        val timestamp = now()
+        val saleId = "sale-payment-complete-currency-metadata"
+        dao.insertSale(sale(saleId, 610_000L))
+        dao.recordTransactionCurrency(TransactionCurrencyEntity(
+            referenceType = "SALE",
+            referenceId = saleId,
+            currencyCode = "USD",
+            recordedAt = timestamp,
+            originalAmountMinorUnits = 10_000L,
+            baseAmountCents = 610_000L,
+            baseCurrencyCode = "DOP"
+        ))
+
+        val result = dao.registerPayment(
+            saleId, 25_000L, timestamp, "Abono parcial",
+            paymentMethod = "Efectivo"
+        )
+
+        assertTrue(result is PaymentValidation.Accepted)
+        val payment = dao.paymentsForSale(saleId).single()
+        val metadata = dao.transactionCurrency("SALE_PAYMENT", payment.id)
+        assertEquals("DOP", metadata?.currencyCode)
+        assertEquals(25_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(25_000L, metadata?.baseAmountCents)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+    }
+
+    @Test
     fun foreignCurrencyExpensePersistsOriginalRateAndBaseLedgerAmount() = runBlocking {
         val timestamp = now()
         val rate = ExchangeRateEntity(
