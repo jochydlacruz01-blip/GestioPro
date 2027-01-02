@@ -3,12 +3,14 @@ package com.gestiopro.app
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import com.gestiopro.app.data.local.PeriodProfit
+import com.gestiopro.app.data.local.PeriodClosingCurrencyBreakdownEntity
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.ReportTransactionRow
 import com.gestiopro.app.data.local.TransactionCurrencyEntity
 import com.gestiopro.app.data.local.currencyDetails
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.periodCashBreakdown
+import com.gestiopro.app.data.local.periodCurrencyBreakdownLines
 import com.gestiopro.app.data.local.wrapPdfReportText
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
@@ -28,6 +30,7 @@ internal suspend fun writePeriodReportPdf(
     currencyCode: String,
     money: (Long) -> String,
     currencyMetadata: List<TransactionCurrencyEntity> = emptyList(),
+    closingCurrencySnapshot: List<PeriodClosingCurrencyBreakdownEntity>? = null,
     transactionPage: suspend (limit: Int, offset: Int) -> List<ReportTransactionRow>
 ) {
     val document = PdfDocument()
@@ -43,16 +46,21 @@ internal suspend fun writePeriodReportPdf(
         y += 30f
         summaryPage.canvas.drawText("Período: $selectedStartDate al $selectedEndDate", 40f, y, paint)
         y += 34f
-        val currencyRows = currencyMetadata.groupBy { it.currencyCode }.toSortedMap().map { (code, entries) ->
-            val fractionDigits = java.util.Currency.getInstance(code).defaultFractionDigits.coerceAtLeast(0)
-            val details = entries.groupBy { it.referenceType }.toSortedMap().entries.joinToString(" · ") { (type, operations) ->
-                val known = operations.mapNotNull { it.originalAmountMinorUnits }
-                val amount = if (known.isEmpty()) "importe no disponible" else
-                    BigDecimal.valueOf(known.fold(0L) { total, value -> Math.addExact(total, value) }, fractionDigits).toPlainString() + " " + code
-                "$type: $amount"
+        val currencyRows = periodCurrencyBreakdownLines(currencyMetadata, closingCurrencySnapshot)
+            .groupBy { it.currencyCode }
+            .toSortedMap()
+            .map { (code, entries) ->
+                val details = entries.joinToString(" · ") { row ->
+                    val original = if (row.originalAmount == "NO DISPONIBLE") {
+                        "importe original no disponible"
+                    } else "${row.originalAmount} $code"
+                    val base = if (row.baseAmount == "NO DISPONIBLE" || row.baseCurrencyCode.isBlank()) {
+                        "equivalente base no disponible"
+                    } else "${row.baseAmount} ${row.baseCurrencyCode}"
+                    "${row.operationType}: $original · $base · ${row.recordCount} registro(s), ${row.knownAmountCount} con importe conocido"
+                }
+                "Moneda original $code · $details" to ""
             }
-            "Moneda original $code · $details" to ""
-        }
         val rows = listOf(
             "Ventas netas" to money(report.salesCents),
             "Cobros recibidos" to money(report.collectionsCents),
