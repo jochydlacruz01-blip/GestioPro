@@ -3479,7 +3479,14 @@ catch (failure: Exception) {
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     val now = LocalDateTime.now().toString()
-                                    val paymentRate = if (paymentCurrencyCode == businessProfile.currencyCode) null else {
+                                    val purchaseCurrencyMetadata = dao.transactionCurrency("PURCHASE", purchaseId)
+                                    if (purchaseCurrencyMetadata == null) {
+                                        require(paymentCurrencyCode == businessProfile.currencyCode &&
+                                            bankAmountMinorUnits == baseAmountCents) {
+                                            "Las compras históricas sin moneda demostrable solo admiten pagos en la moneda base."
+                                        }
+                                    }
+                                    val paymentRate = if (purchaseCurrencyMetadata == null || paymentCurrencyCode == businessProfile.currencyCode) null else {
                                         val rate = ExchangeRate.fromDecimal(
                                             paymentCurrencyCode, businessProfile.currencyCode,
                                             rateText ?: throw IllegalArgumentException("Indica la tasa aplicada al pago."),
@@ -3500,8 +3507,8 @@ catch (failure: Exception) {
                                             purchaseId, baseAmountCents, now, note,
                                             externalReference = operationKey, paymentMethod = method,
                                             bankAccountId = bankAccountId,
-                                            paymentCurrencyCode = paymentCurrencyCode,
-                                            bankMovementAmountMinorUnits = bankAmountMinorUnits,
+                                            paymentCurrencyCode = paymentCurrencyCode.takeIf { purchaseCurrencyMetadata != null },
+                                            bankMovementAmountMinorUnits = bankAmountMinorUnits.takeIf { purchaseCurrencyMetadata != null },
                                             exchangeRate = paymentRate
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
