@@ -6073,6 +6073,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
     var initialPaymentRateText by rememberSaveable { mutableStateOf("") }
+    var creditMode by rememberSaveable { mutableStateOf(false) }
     var purchaseCurrencyCode by rememberSaveable(isSale, BusinessCurrency.code) { mutableStateOf(BusinessCurrency.code) }
     var purchaseRateText by rememberSaveable(isSale, BusinessCurrency.code) { mutableStateOf("") }
     var purchaseCurrencyExpanded by remember { mutableStateOf(false) }
@@ -6086,7 +6087,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         } }.getOrDefault(emptyList())
         if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
     }
-    var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
     // Persist both product and service snapshots so a draft survives Activity recreation.
@@ -7169,9 +7169,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 )
                             }.getOrNull()
                             val initialPaymentBaseCents = initialPaymentOriginal?.let { original ->
-                                if (initialPaymentExchangeRate == null) {
-                                    if (initialPaymentCurrencyCode == BusinessCurrency.code) original.minorUnits else null
-                                } else runCatching { Money.convert(original, initialPaymentExchangeRate).minorUnits }.getOrNull()
+                                when {
+                                    original.minorUnits == 0L -> 0L
+                                    initialPaymentExchangeRate != null -> runCatching { Money.convert(original, initialPaymentExchangeRate).minorUnits }.getOrNull()
+                                    initialPaymentCurrencyCode == BusinessCurrency.code -> original.minorUnits
+                                    else -> null
+                                }
                             }
                             val initialPaymentBaseText = initialPaymentBaseCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }
                             val initialPaymentError = if (creditMode && !occasionalSale) {
