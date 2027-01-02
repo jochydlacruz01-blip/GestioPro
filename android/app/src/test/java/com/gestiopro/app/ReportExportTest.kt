@@ -260,6 +260,20 @@ class ReportExportTest {
     }
 
     @Test
+    fun liveCurrencyMetadataDoesNotSumPartiallyKnownAmounts() {
+        val rows = periodCurrencyBreakdownLines(
+            listOf(
+                TransactionCurrencyEntity("SALE", "sale-known", "USD", "2026-12-03T10:00:00", 10_000L),
+                TransactionCurrencyEntity("SALE", "sale-unknown", "USD", "2026-12-04T10:00:00", null)
+            )
+        )
+        assertEquals(1, rows.size)
+        assertEquals("NO DISPONIBLE", rows.single().originalAmount)
+        assertEquals(2, rows.single().recordCount)
+        assertEquals(1, rows.single().knownAmountCount)
+    }
+
+    @Test
     fun closedMonthDetectionRequiresTheExactCalendarMonth() {
         assertEquals("2026-12", closedMonthForReportRange("2026-12-01", "2026-12-31"))
         assertEquals(null, closedMonthForReportRange("2026-12-02", "2026-12-31"))
