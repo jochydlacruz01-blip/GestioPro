@@ -4543,9 +4543,27 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                val existingMovement = bankAccountMovementByReference(
+                    "SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT"
+                )
                 require(
-                    bankAccountMovementByReference("SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT")?.bankAccountId == bankAccountId
-                ) { "La referencia del pago ya está asociada a otra cuenta bancaria." }
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement?.bankAccountId == bankAccountId && existingMovement.amountCents == -bankAmount
+                ) { "La referencia del pago ya está asociada a otra cuenta o importe bancario." }
+                val existingCurrency = transactionCurrency("SUPPLIER_PAYMENT", existing.id)
+                if (parentCurrency == null) {
+                    require(existingCurrency == null) {
+                        "La referencia del pago ya fue registrada con metadata monetaria."
+                    }
+                } else {
+                    require(
+                        existingCurrency?.currencyCode == effectivePaymentCurrency &&
+                            existingCurrency.originalAmountMinorUnits == bankAmount &&
+                            existingCurrency.baseAmountCents == amountCents &&
+                            existingCurrency.baseCurrencyCode == baseCurrencyCode &&
+                            existingCurrency.exchangeRateId == exchangeRate?.id
+                    ) { "La referencia del pago ya fue registrada con otros importes o tasa de cambio." }
+                }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
