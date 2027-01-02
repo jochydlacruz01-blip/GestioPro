@@ -4548,7 +4548,9 @@ LIMIT :limit OFFSET :offset
                 )
                 require(
                     if (bankAccountId == null) existingMovement == null
-                    else existingMovement?.bankAccountId == bankAccountId && existingMovement.amountCents == -bankAmount
+                    else existingMovement != null &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.amountCents == -bankAmount
                 ) { "La referencia del pago ya está asociada a otra cuenta o importe bancario." }
                 val existingCurrency = transactionCurrency("SUPPLIER_PAYMENT", existing.id)
                 if (parentCurrency == null) {
@@ -4558,7 +4560,8 @@ LIMIT :limit OFFSET :offset
                 } else {
                     val existingRate = existingCurrency?.exchangeRateId?.let { exchangeRateById(it) }
                     require(
-                        existingCurrency?.currencyCode == effectivePaymentCurrency &&
+                        existingCurrency != null &&
+                            existingCurrency.currencyCode == effectivePaymentCurrency &&
                             existingCurrency.originalAmountMinorUnits == bankAmount &&
                             existingCurrency.baseAmountCents == amountCents &&
                             existingCurrency.baseCurrencyCode == baseCurrencyCode &&
