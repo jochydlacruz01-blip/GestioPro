@@ -4226,7 +4226,10 @@ LIMIT :limit OFFSET :offset
                 val result = registerPayment(
                     sale.id, initialPaymentCents, paidAt, "Pago inicial",
                     paymentMethod = paymentMethod,
-                    bankAccountId = bankAccountId
+                    bankAccountId = bankAccountId,
+                    paymentCurrencyCode = initialPaymentCurrencyCode,
+                    bankMovementAmountMinorUnits = initialPaymentBankAmountMinorUnits,
+                    exchangeRate = initialPaymentExchangeRate
                 )
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el cobro inicial del cliente."
@@ -4383,7 +4386,10 @@ LIMIT :limit OFFSET :offset
         currencyCode: String? = null,
         exchangeRate: ExchangeRateEntity? = null,
         originalAmountMinorUnits: Long? = null,
-        baseCurrencyCode: String? = null
+        baseCurrencyCode: String? = null,
+        initialPaymentCurrencyCode: String? = null,
+        initialPaymentBankAmountMinorUnits: Long? = null,
+        initialPaymentExchangeRate: ExchangeRateEntity? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
