@@ -4839,6 +4839,14 @@ class GestionProDaoInstrumentedTest {
             -10_000L,
             dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents }
         )
+        assertTrue(dao.reverseSupplierPayment(supplierPayment.id, timestamp, "Reversión de prueba USD"))
+        val reversalMetadata = dao.transactionCurrency("SUPPLIER_PAYMENT_REVERSAL", supplierPayment.id)
+        assertEquals("USD", reversalMetadata?.currencyCode)
+        assertEquals(10_000L, reversalMetadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, reversalMetadata?.baseAmountCents)
+        assertEquals(paymentRate.id, reversalMetadata?.exchangeRateId)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(0L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
     }
 
     @Test
