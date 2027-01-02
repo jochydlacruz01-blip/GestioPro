@@ -6081,9 +6081,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
     var bankAccountExpanded by remember { mutableStateOf(false) }
     var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
-    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey, isSale, creditMode) {
+    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey, isSale, creditMode, purchaseCurrencyCode) {
         availableBankAccounts = runCatching { withContext(Dispatchers.IO) {
-            dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code || (!isSale && creditMode) }
+            dao.activeBankAccounts().filter {
+                it.currency == BusinessCurrency.code || (!isSale && (creditMode || it.currency == purchaseCurrencyCode))
+            }
         } }.getOrDefault(emptyList())
         if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
     }
@@ -7156,19 +7158,30 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 Math.subtractExact(baseSubtotal, convertPurchaseAmountToBase(discountPreview))
                             }.getOrNull() ?: 0L
                             val selectedInitialPaymentAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
-                            val initialPaymentCurrencyCode = if (!isSale && creditMode && initialPaymentMethod == "Transferencia") {
+                            val initialPaymentCurrencyCode = if (!isSale && initialPaymentMethod == "Transferencia") {
                                 selectedInitialPaymentAccount?.currency ?: BusinessCurrency.code
                             } else BusinessCurrency.code
                             val initialPaymentOriginal = runCatching {
-                                Money.amountFromDecimal(initialPayment, initialPaymentCurrencyCode)
+                                when {
+                                    !isSale && !creditMode && initialPaymentCurrencyCode == purchaseCurrencyCode &&
+                                        initialPaymentCurrencyCode != BusinessCurrency.code ->
+                                        CurrencyAmount(totalPreview, purchaseCurrencyCode)
+                                    else -> Money.amountFromDecimal(initialPayment, initialPaymentCurrencyCode)
+                                }
                             }.getOrNull()
-                            val initialPaymentExchangeRate = if (initialPaymentCurrencyCode == BusinessCurrency.code) null else runCatching {
-                                ExchangeRate.fromDecimal(
-                                    initialPaymentCurrencyCode, BusinessCurrency.code, initialPaymentRateText,
-                                    LocalDate.now().toString(), "Tasa indicada al registrar el abono inicial"
-                                )
-                            }.getOrNull()
-                            val initialPaymentBaseCents = initialPaymentOriginal?.let { original ->
+                            val initialPaymentExchangeRate = when {
+                                initialPaymentCurrencyCode == BusinessCurrency.code -> null
+                                !isSale && !creditMode && initialPaymentCurrencyCode == purchaseCurrencyCode -> purchaseRatePreview
+                                else -> runCatching {
+                                    ExchangeRate.fromDecimal(
+                                        initialPaymentCurrencyCode, BusinessCurrency.code, initialPaymentRateText,
+                                        LocalDate.now().toString(), "Tasa indicada al registrar el abono inicial"
+                                    )
+                                }.getOrNull()
+                            }
+                            val initialPaymentBaseCents = if (!creditMode) {
+                                if (isSale) totalPreview else baseTotalPreview
+                            } else initialPaymentOriginal?.let { original ->
                                 when {
                                     original.minorUnits == 0L -> 0L
                                     initialPaymentExchangeRate != null -> runCatching { Money.convert(original, initialPaymentExchangeRate).minorUnits }.getOrNull()
@@ -7176,6 +7189,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     else -> null
                                 }
                             }
+                            val initialPaymentRateTextForSave = if (
+                                !isSale && !creditMode && initialPaymentCurrencyCode == purchaseCurrencyCode &&
+                                initialPaymentCurrencyCode != BusinessCurrency.code
+                            ) purchaseRateText else initialPaymentRateText
                             val initialPaymentBaseText = initialPaymentBaseCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }
                             val initialPaymentError = if (creditMode && !occasionalSale) {
                                 if (initialPaymentBaseText == null) "Indica una tasa válida para convertir el abono a ${BusinessCurrency.code}."
@@ -7441,7 +7458,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         sourceTotalMinorUnits,
                                         initialPaymentCurrencyCode,
                                         initialPaymentOriginal?.minorUnits,
-                                        initialPaymentRateText.takeIf { initialPaymentCurrencyCode != BusinessCurrency.code }
+                                        initialPaymentRateTextForSave.takeIf { initialPaymentCurrencyCode != BusinessCurrency.code }
                                     )
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
