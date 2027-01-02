@@ -331,6 +331,16 @@ class BankAccountLedgerInstrumentedTest {
                 subtotalCents = 12000L, discountCents = 0L, totalCents = 12000L,
                 paidCents = 0L, balanceCents = 12000L, status = "open", createdAt = now
             ))
+            dao.recordTransactionCurrency(com.gestiopro.app.data.local.TransactionCurrencyEntity(
+                referenceType = "PURCHASE",
+                referenceId = "initial-bank-purchase-ledger-test",
+                currencyCode = "DOP",
+                recordedAt = now,
+                originalAmountMinorUnits = 12000L,
+                baseAmountCents = 12000L,
+                baseCurrencyCode = "DOP",
+                exchangeRateId = null
+            ))
             assertTrue("Un cobro por transferencia no puede omitirse la cuenta bancaria.", runCatching {
                 dao.registerPayment(
                     "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
