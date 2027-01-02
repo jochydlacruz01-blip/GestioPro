@@ -3263,8 +3263,11 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun customerRefundIsIncludedInTheReturnMonthCashAndSalesReports() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val saleDate = LocalDate.now().minusDays(2)
-        val returnDate = LocalDate.now().minusDays(1)
+        // Keep both events in one fixed calendar month. Using now() makes this
+        // test cross a month boundary on the first or second day of a month,
+        // which changes the report period being asserted.
+        val saleDate = LocalDate.of(2026, 6, 15)
+        val returnDate = LocalDate.of(2026, 6, 16)
         val saleTimestamp = saleDate.atTime(10, 0).toString()
         val returnTimestamp = returnDate.atTime(10, 0).toString()
         dao.createSaleWithLines(
