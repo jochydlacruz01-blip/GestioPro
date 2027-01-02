@@ -5069,6 +5069,50 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun purchaseConversionRejectsDifferenceBeyondPerLineRoundingToleranceAndRollsBack() = runBlocking {
+        val timestamp = now()
+        val productId = "purchase-rounding-boundary-product"
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(
+            id = productId,
+            sku = "PURCHASE-ROUNDING-BOUNDARY",
+            name = "Producto límite de redondeo"
+        ))
+        val purchaseId = "purchase-rounding-boundary"
+        val attempt = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase = PurchaseEntity(
+                    id = purchaseId, supplierId = null,
+                    subtotalCents = 610_004L, discountCents = 0L, totalCents = 610_004L,
+                    paidCents = 0L, balanceCents = 610_004L, status = "open",
+                    createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+                ),
+                lines = listOf(PurchaseLineEntity(
+                    id = "purchase-rounding-boundary-line", purchaseId = purchaseId,
+                    productId = productId, description = "Producto límite de redondeo",
+                    quantityMilliUnits = 1_000L, unitCostCents = 610_004L,
+                    lineTotalCents = 610_004L
+                )),
+                initialPaymentCents = 0L,
+                paidAt = timestamp,
+                currencyCode = "USD",
+                exchangeRate = ExchangeRateEntity(
+                    id = "purchase-rounding-boundary-rate",
+                    sourceCurrency = "USD", targetCurrency = "DOP",
+                    rate = "61.00", effectiveAt = timestamp.take(10),
+                    source = "Tasa explícita de prueba", createdAt = timestamp
+                ),
+                originalAmountMinorUnits = 10_000L,
+                baseCurrencyCode = "DOP"
+            )
+        }
+
+        assertTrue("Una diferencia superior al límite documentado de redondeo por línea debe rechazarse.", attempt.isFailure)
+        assertEquals(null, dao.findPurchase(purchaseId))
+        assertEquals(0L, dao.findProduct(productId)?.stockMilliUnits)
+        assertEquals(null, dao.transactionCurrency("PURCHASE", purchaseId))
+    }
+
+    @Test
     fun usdPurchaseCanBeSettledLaterFromDopBankAccountWithoutImplicitConversion() = runBlocking {
         val timestamp = now()
         val productId = "usd-purchase-later-dop-payment-product"
