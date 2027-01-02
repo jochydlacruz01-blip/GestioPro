@@ -3475,14 +3475,34 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            SupplierPaymentEditor(payables, suppliers, bankAccounts) { purchaseId, amount, note, method, operationKey, bankAccountId ->
+                            SupplierPaymentEditor(payables, suppliers, bankAccounts) { purchaseId, baseAmountCents, note, method, operationKey, bankAccountId, paymentCurrencyCode, bankAmountMinorUnits, rateText ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
+                                    val now = LocalDateTime.now().toString()
+                                    val paymentRate = if (paymentCurrencyCode == businessProfile.currencyCode) null else {
+                                        val rate = ExchangeRate.fromDecimal(
+                                            paymentCurrencyCode, businessProfile.currencyCode,
+                                            rateText ?: throw IllegalArgumentException("Indica la tasa aplicada al pago."),
+                                            now.take(10), "Tasa indicada al registrar el pago al proveedor"
+                                        )
+                                        ExchangeRateEntity(
+                                            id = "supplier-payment-exchange-rate:$operationKey",
+                                            sourceCurrency = rate.sourceCurrency,
+                                            targetCurrency = rate.targetCurrency,
+                                            rate = rate.rate.toPlainString(),
+                                            effectiveAt = rate.effectiveAt,
+                                            source = rate.source,
+                                            createdAt = now
+                                        )
+                                    }
                                     try {
                                         dao.registerSupplierPayment(
-                                            purchaseId, cents(amount), LocalDateTime.now().toString(), note,
+                                            purchaseId, baseAmountCents, now, note,
                                             externalReference = operationKey, paymentMethod = method,
-                                            bankAccountId = bankAccountId
+                                            bankAccountId = bankAccountId,
+                                            paymentCurrencyCode = paymentCurrencyCode,
+                                            bankMovementAmountMinorUnits = bankAmountMinorUnits,
+                                            exchangeRate = paymentRate
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -7944,12 +7964,18 @@ catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
+private fun SupplierPaymentEditor(
+    purchases: List<PurchaseEntity>,
+    suppliers: List<SupplierEntity>,
+    bankAccounts: List<BankAccountEntity>,
+    save: suspend (String, Long, String, String, String, String?, String, Long, String?) -> Unit
+) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var exchangeRateText by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
@@ -7985,7 +8011,24 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
-        Field("Importe del pago (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
+        val availableAccounts = bankAccounts.filter { it.active }
+        val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+        val paymentCurrencyCode = if (paymentMethod == "Transferencia") selectedAccount?.currency ?: BusinessCurrency.code else BusinessCurrency.code
+        Field("Importe del pago ($paymentCurrencyCode) *", amount, { amount = it }, KeyboardType.Decimal)
+        if (paymentCurrencyCode != BusinessCurrency.code) {
+            Field("Tasa aplicada: 1 $paymentCurrencyCode = ? ${BusinessCurrency.code}", exchangeRateText, { exchangeRateText = it }, KeyboardType.Decimal)
+            val convertedPreview = runCatching {
+                val original = Money.amountFromDecimal(amount, paymentCurrencyCode)
+                val rate = ExchangeRate.fromDecimal(
+                    paymentCurrencyCode, BusinessCurrency.code, exchangeRateText,
+                    LocalDate.now().toString(), "Vista previa del pago al proveedor"
+                )
+                Money.convert(original, rate)
+            }.getOrNull()
+            if (convertedPreview != null) {
+                Text("Se aplicará a la deuda: ${BusinessCurrency.code} ${Money.amountToDecimal(convertedPreview)}", color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
 
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
@@ -7996,8 +8039,6 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             }
         }
         if (paymentMethod == "Transferencia") {
-            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
-            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
             Box {
                 OutlinedButton(
                     onClick = { bankAccountExpanded = true },
@@ -8031,14 +8072,39 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             }
         } else {
             selectedBankAccountId = ""
+            exchangeRateText = ""
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
+        val paymentPreviewValid = runCatching {
+            val original = Money.amountFromDecimal(amount, paymentCurrencyCode)
+            if (paymentCurrencyCode == BusinessCurrency.code) original
+            else Money.convert(
+                original,
+                ExchangeRate.fromDecimal(
+                    paymentCurrencyCode, BusinessCurrency.code, exchangeRateText,
+                    LocalDate.now().toString(), "Validación del pago al proveedor"
+                )
+            )
+        }.getOrNull()
+        Button(enabled = purchaseId.isNotBlank() && paymentPreviewValid != null && paymentPreviewValid.minorUnits > 0L && !busy && (paymentMethod != "Transferencia" || selectedAccount != null), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
+                try {
+                    val original = Money.amountFromDecimal(amount, paymentCurrencyCode)
+                    val rate = if (paymentCurrencyCode == BusinessCurrency.code) null else ExchangeRate.fromDecimal(
+                        paymentCurrencyCode, BusinessCurrency.code, exchangeRateText,
+                        LocalDate.now().toString(), "Tasa indicada al registrar el pago al proveedor"
+                    )
+                    val baseAmount = if (rate == null) original else Money.convert(original, rate)
+                    save(
+                        purchaseId.trim(), baseAmount.minorUnits, note, paymentMethod, operationKey,
+                        selectedBankAccountId.takeIf { paymentMethod == "Transferencia" },
+                        paymentCurrencyCode, original.minorUnits, rate?.rate?.toPlainString()
+                    )
+                    purchaseId = ""; amount = ""; note = ""; exchangeRateText = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString()
+                }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
