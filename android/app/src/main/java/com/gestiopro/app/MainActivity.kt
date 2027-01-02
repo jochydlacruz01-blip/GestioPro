@@ -645,6 +645,12 @@ catch (error: Exception) {
                                 val currencyMetadata = dao.transactionCurrencyMetadataBetween(
                                     startDate + "T00:00:00", endDate + "T00:00:00"
                                 )
+                                val closingMonth = closedMonthForReportRange(selectedStartDate, selectedEndDate)
+                                val closingCurrencySnapshot = closingMonth?.let { month ->
+                                    dao.periodClosingForMonth(month)?.let { closing ->
+                                        dao.periodClosingCurrencyBreakdown(closing.id)
+                                    }
+                                }
                                 context.contentResolver.openOutputStream(uri)?.use { output ->
                                     writePeriodReportPdf(
                                         outputStream = output,
@@ -655,6 +661,7 @@ catch (error: Exception) {
                                         currencyCode = BusinessCurrency.code,
                                         money = { cents -> money(cents) },
                                         currencyMetadata = currencyMetadata,
+                                        closingCurrencySnapshot = closingCurrencySnapshot,
                                         transactionPage = { pageSize, offset ->
                                             dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
                                         }
@@ -697,8 +704,14 @@ catch (error: Exception) {
                                 val currencyMetadata = dao.transactionCurrencyMetadataBetween(
                                     start + "T00:00:00", end + "T00:00:00"
                                 )
+                                val closingMonth = closedMonthForReportRange(selectedStartDate, selectedEndDate)
+                                val closingCurrencySnapshot = closingMonth?.let { month ->
+                                    dao.periodClosingForMonth(month)?.let { closing ->
+                                        dao.periodClosingCurrencyBreakdown(closing.id)
+                                    }
+                                }
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code, currencyMetadata))
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code, currencyMetadata, closingCurrencySnapshot))
                                     var offset = 0
                                     var headerWritten = false
                                     while (true) {
