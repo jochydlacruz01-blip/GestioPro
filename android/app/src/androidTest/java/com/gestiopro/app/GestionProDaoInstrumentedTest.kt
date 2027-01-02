@@ -4921,6 +4921,122 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun usdPurchaseDopInitialPaymentUsdSettlementAndDopSaleKeepLedgersSeparated() = runBlocking {
+        val timestamp = now()
+        val productId = "end-to-end-usd-purchase-product"
+        val item = product(stock = 0L).copy(
+            id = productId,
+            sku = "E2E-USD-PURCHASE",
+            name = "Producto comprado en USD"
+        )
+        dao.createProductWithOpeningStock(item)
+
+        val dopBankId = "end-to-end-dop-bank"
+        val usdBankId = "end-to-end-usd-bank"
+        dao.createBankAccount(BankAccountEntity(
+            id = dopBankId, bankName = "Banco DOP", accountName = "Cuenta pesos",
+            currency = "DOP", active = true, createdAt = timestamp, updatedAt = timestamp
+        ))
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankId, bankName = "Banco USD", accountName = "Cuenta dólares",
+            currency = "USD", active = true, createdAt = timestamp, updatedAt = timestamp
+        ))
+
+        val purchaseId = "end-to-end-usd-purchase"
+        val purchaseRate = ExchangeRateEntity(
+            id = "end-to-end-purchase-usd-dop-rate", sourceCurrency = "USD",
+            targetCurrency = "DOP", rate = "61.00", effectiveAt = timestamp.take(10),
+            source = "Tasa confirmada de compra", createdAt = timestamp
+        )
+        dao.createPurchaseWithInitialPayment(
+            purchase = PurchaseEntity(
+                id = purchaseId, supplierId = null,
+                subtotalCents = 610_000L, discountCents = 0L, totalCents = 610_000L,
+                paidCents = 0L, balanceCents = 610_000L, status = "open",
+                createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+            ),
+            lines = listOf(PurchaseLineEntity(
+                id = "end-to-end-usd-purchase-line", purchaseId = purchaseId,
+                productId = productId, description = item.name,
+                quantityMilliUnits = 1_000L, unitCostCents = 610_000L,
+                lineTotalCents = 610_000L
+            )),
+            initialPaymentCents = 305_000L,
+            paidAt = timestamp,
+            paymentMethod = "Transferencia",
+            bankAccountId = dopBankId,
+            currencyCode = "USD",
+            exchangeRate = purchaseRate,
+            originalAmountMinorUnits = 10_000L,
+            baseCurrencyCode = "DOP",
+            initialPaymentCurrencyCode = "DOP",
+            initialPaymentBankAmountMinorUnits = 305_000L
+        )
+
+        val afterPurchase = dao.findProduct(productId)!!
+        assertEquals(1_000L, afterPurchase.stockMilliUnits)
+        assertEquals(610_000L, afterPurchase.costCents)
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(305_000L, dao.findPurchase(purchaseId)?.balanceCents)
+        assertEquals(-305_000L, dao.bankAccountMovementsBefore(dopBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+
+        val supplierPaymentRate = ExchangeRateEntity(
+            id = "end-to-end-supplier-payment-usd-dop-rate", sourceCurrency = "USD",
+            targetCurrency = "DOP", rate = "61.00", effectiveAt = timestamp.take(10),
+            source = "Tasa confirmada de pago", createdAt = timestamp
+        )
+        val paymentResult = dao.registerSupplierPayment(
+            purchaseId, 305_000L, timestamp, "Saldo pagado desde cuenta USD",
+            externalReference = "end-to-end-supplier-payment",
+            paymentMethod = "Transferencia", bankAccountId = usdBankId,
+            paymentCurrencyCode = "USD", bankMovementAmountMinorUnits = 5_000L,
+            exchangeRate = supplierPaymentRate
+        )
+        assertTrue(paymentResult is PaymentValidation.Accepted)
+        assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.balanceCents)
+        assertEquals(-5_000L, dao.bankAccountMovementsBefore(usdBankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+
+        val saleId = "end-to-end-dop-sale"
+        val saleTotal = 1_000_000L
+        val sale = sale(saleId, saleTotal)
+        val saleLine = SaleLineEntity(
+            id = "end-to-end-dop-sale-line", saleId = saleId,
+            productId = productId, description = item.name,
+            quantityMilliUnits = 1_000L, unitPriceCents = saleTotal,
+            lineTotalCents = saleTotal, unitCostCents = 0L, costSnapshotKnown = false
+        )
+        assertTrue(dao.createSaleWithInitialPaymentIdempotent(
+            idempotencyKey = saleId,
+            sale = sale,
+            lines = listOf(saleLine),
+            initialPaymentCents = saleTotal,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo",
+            currencyCode = "DOP"
+        ))
+
+        val soldProduct = dao.findProduct(productId)!!
+        assertEquals(0L, soldProduct.stockMilliUnits)
+        val savedSaleLine = dao.saleLinesForSale(saleId).single()
+        assertEquals(610_000L, savedSaleLine.unitCostCents)
+        assertTrue(savedSaleLine.costSnapshotKnown)
+        val saleCurrency = dao.transactionCurrency("SALE", saleId)
+        assertEquals("DOP", saleCurrency?.currencyCode)
+        assertEquals(saleTotal, saleCurrency?.originalAmountMinorUnits)
+        assertEquals(saleTotal, saleCurrency?.baseAmountCents)
+        assertEquals("DOP", saleCurrency?.baseCurrencyCode)
+
+        val period = dao.periodReport(
+            LocalDate.now().toString(),
+            LocalDate.now().plusDays(1).toString()
+        )
+        assertEquals(saleTotal, period.salesCents)
+        assertEquals(610_000L, period.purchasesCents)
+        assertEquals(610_000L, period.supplierPaymentsCents)
+    }
+
+    @Test
     fun subsequentSalePaymentPersistsCompleteBaseCurrencyMetadata() = runBlocking {
         val timestamp = now()
         val saleId = "sale-payment-complete-currency-metadata"
