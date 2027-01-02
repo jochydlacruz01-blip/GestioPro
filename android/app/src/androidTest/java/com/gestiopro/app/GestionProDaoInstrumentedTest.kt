@@ -5069,6 +5069,72 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun usdPurchaseCanBeSettledLaterFromDopBankAccountWithoutImplicitConversion() = runBlocking {
+        val timestamp = now()
+        val productId = "usd-purchase-later-dop-payment-product"
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(
+            id = productId,
+            sku = "USD-PURCHASE-DOP-PAYMENT",
+            name = "Producto compra USD pago DOP"
+        ))
+        val bankId = createTestBankAccount("usd-purchase-later-dop-bank", timestamp)
+        val purchaseId = "usd-purchase-later-dop-payment"
+        val purchaseRate = ExchangeRateEntity(
+            id = "usd-purchase-later-dop-rate",
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = "61.00",
+            effectiveAt = timestamp.take(10),
+            source = "Tasa explícita de compra",
+            createdAt = timestamp
+        )
+        dao.createPurchaseWithInitialPayment(
+            purchase = PurchaseEntity(
+                id = purchaseId, supplierId = null,
+                subtotalCents = 610_000L, discountCents = 0L, totalCents = 610_000L,
+                paidCents = 0L, balanceCents = 610_000L, status = "open",
+                createdAt = timestamp, dueAt = LocalDate.now().plusDays(30).toString()
+            ),
+            lines = listOf(PurchaseLineEntity(
+                id = "usd-purchase-later-dop-line", purchaseId = purchaseId,
+                productId = productId, description = "Producto compra USD pago DOP",
+                quantityMilliUnits = 1_000L, unitCostCents = 610_000L,
+                lineTotalCents = 610_000L
+            )),
+            initialPaymentCents = 0L,
+            paidAt = timestamp,
+            currencyCode = "USD",
+            exchangeRate = purchaseRate,
+            originalAmountMinorUnits = 10_000L,
+            baseCurrencyCode = "DOP"
+        )
+
+        val result = dao.registerSupplierPayment(
+            purchaseId = purchaseId,
+            amountCents = 610_000L,
+            paidAt = timestamp,
+            note = "Liquidación desde cuenta DOP",
+            externalReference = "usd-purchase-later-dop-bank-payment",
+            paymentMethod = "Transferencia",
+            bankAccountId = bankId,
+            paymentCurrencyCode = "DOP",
+            bankMovementAmountMinorUnits = 610_000L
+        )
+
+        assertTrue(result is PaymentValidation.Accepted)
+        assertEquals(610_000L, dao.findPurchase(purchaseId)?.paidCents)
+        assertEquals(0L, dao.findPurchase(purchaseId)?.balanceCents)
+        val payment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        val metadata = dao.transactionCurrency("SUPPLIER_PAYMENT", payment.id)
+        assertEquals("DOP", metadata?.currencyCode)
+        assertEquals(610_000L, metadata?.originalAmountMinorUnits)
+        assertEquals(610_000L, metadata?.baseAmountCents)
+        assertEquals("DOP", metadata?.baseCurrencyCode)
+        assertEquals(null, metadata?.exchangeRateId)
+        assertEquals(-610_000L, dao.bankAccountMovementsBefore(bankId, "9999-12-31T23:59:59").sumOf { it.amountCents })
+    }
+
+    @Test
     fun historicalPurchaseWithoutCurrencyMetadataCannotDebitAnUnverifiedBankAccount() = runBlocking {
         val timestamp = now()
         val purchaseId = "historical-purchase-without-currency-metadata"
