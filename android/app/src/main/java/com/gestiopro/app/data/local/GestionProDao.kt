@@ -4556,12 +4556,20 @@ LIMIT :limit OFFSET :offset
                         "La referencia del pago ya fue registrada con metadata monetaria."
                     }
                 } else {
+                    val existingRate = existingCurrency?.exchangeRateId?.let { exchangeRateById(it) }
                     require(
                         existingCurrency?.currencyCode == effectivePaymentCurrency &&
                             existingCurrency.originalAmountMinorUnits == bankAmount &&
                             existingCurrency.baseAmountCents == amountCents &&
                             existingCurrency.baseCurrencyCode == baseCurrencyCode &&
-                            existingCurrency.exchangeRateId == exchangeRate?.id
+                            existingCurrency.exchangeRateId == exchangeRate?.id &&
+                            (exchangeRate == null || (
+                                existingRate?.sourceCurrency == exchangeRate.sourceCurrency &&
+                                    existingRate.targetCurrency == exchangeRate.targetCurrency &&
+                                    existingRate.rate == exchangeRate.rate &&
+                                    existingRate.effectiveAt == exchangeRate.effectiveAt &&
+                                    existingRate.source == exchangeRate.source
+                            ))
                     ) { "La referencia del pago ya fue registrada con otros importes o tasa de cambio." }
                 }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
