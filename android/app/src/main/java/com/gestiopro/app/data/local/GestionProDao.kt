@@ -4475,7 +4475,10 @@ LIMIT :limit OFFSET :offset
         note: String,
         externalReference: String? = null,
         paymentMethod: String = "Sin clasificar",
-        bankAccountId: String? = null
+        bankAccountId: String? = null,
+        paymentCurrencyCode: String? = null,
+        bankMovementAmountMinorUnits: Long? = null,
+        exchangeRate: ExchangeRateEntity? = null
     ): PaymentValidation {
         var stage = "VALIDATE_SUPPLIER_PAYMENT"
         try {
@@ -4491,10 +4494,39 @@ LIMIT :limit OFFSET :offset
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
         // Do not infer a currency for historical purchases without explicit metadata.
         val parentCurrency = transactionCurrency("PURCHASE", purchaseId)
-        if (selectedBank != null && parentCurrency != null) {
-            val expectedCurrency = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
-            require(selectedBank.currency == expectedCurrency) {
-                "La cuenta bancaria está en ${selectedBank.currency}, pero este pago se contabiliza en $expectedCurrency."
+        val baseCurrencyCode = parentCurrency?.baseCurrencyCode ?: parentCurrency?.currencyCode
+        val effectivePaymentCurrency = paymentCurrencyCode ?: baseCurrencyCode
+        val bankAmount = bankMovementAmountMinorUnits ?: amountCents
+        require(bankAmount > 0L) { "El importe debitado de la cuenta debe ser mayor que cero." }
+        if (parentCurrency != null) {
+            require(effectivePaymentCurrency != null && Money.isCompatibleWithLegacyCentStorage(effectivePaymentCurrency)) {
+                "Indica una moneda válida para el pago."
+            }
+            if (effectivePaymentCurrency == baseCurrencyCode) {
+                require(exchangeRate == null && bankAmount == amountCents) {
+                    "Un pago en moneda base no necesita conversión y debe coincidir con el importe aplicado a la deuda."
+                }
+            } else {
+                val rate = exchangeRate ?: throw IllegalArgumentException("Registra la tasa aplicada al pago en moneda extranjera.")
+                require(rate.sourceCurrency == effectivePaymentCurrency && rate.targetCurrency == baseCurrencyCode) {
+                    "La tasa no coincide con la moneda del pago y la moneda base."
+                }
+                val converted = Money.convert(
+                    com.gestiopro.app.domain.CurrencyAmount(bankAmount, effectivePaymentCurrency),
+                    rate.toDomain()
+                )
+                require(converted.minorUnits == amountCents) {
+                    "El equivalente convertido no coincide con el importe aplicado a la deuda."
+                }
+            }
+        } else {
+            require(paymentCurrencyCode == null && exchangeRate == null && bankMovementAmountMinorUnits == null) {
+                "No se puede asignar una moneda a un pago de una compra histórica sin metadata."
+            }
+        }
+        if (selectedBank != null && effectivePaymentCurrency != null) {
+            require(selectedBank.currency == effectivePaymentCurrency) {
+                "La cuenta bancaria está en ${selectedBank.currency}, pero el pago se registra en $effectivePaymentCurrency."
             }
         }
         if (!externalReference.isNullOrBlank()) {
@@ -4535,14 +4567,18 @@ LIMIT :limit OFFSET :offset
             )
         )
         if (parentCurrency != null) {
+            val baseCode = baseCurrencyCode!!
+            val paymentCode = effectivePaymentCurrency!!
+            if (exchangeRate != null) insertExchangeRate(exchangeRate)
             recordTransactionCurrency(TransactionCurrencyEntity(
                 referenceType = "SUPPLIER_PAYMENT",
                 referenceId = supplierPaymentId,
-                currencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode,
+                currencyCode = paymentCode,
                 recordedAt = paidAt,
-                originalAmountMinorUnits = amountCents,
+                originalAmountMinorUnits = bankAmount,
                 baseAmountCents = amountCents,
-                baseCurrencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode
+                baseCurrencyCode = baseCode,
+                exchangeRateId = exchangeRate?.id
             ))
         }
         if (bankAccountId != null) {
@@ -4553,7 +4589,7 @@ LIMIT :limit OFFSET :offset
                     movementType = "SUPPLIER_PAYMENT",
                     referenceType = "SUPPLIER_PAYMENT",
                     referenceId = supplierPaymentId,
-                    amountCents = -amountCents,
+                    amountCents = -bankAmount,
                     occurredAt = paidAt,
                     createdAt = paidAt
                 )
